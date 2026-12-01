@@ -88,7 +88,7 @@ func (r *RegistryClient) Digest(ctx context.Context, ref string) (string, error)
 	return d, nil
 }
 func accept(req *http.Request) {
-	req.Header.Set("Accept", "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json")
+	req.Header.Set("Accept", "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json")
 }
 
 var bearerRE = regexp.MustCompile(`([a-z]+)="([^"]+)"`)
