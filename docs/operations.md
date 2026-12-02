@@ -349,3 +349,13 @@ La base vive en el volumen `dockpulse-data` y usa WAL. Para un backup consistent
 Con Proxmox, un snapshot/backup consistente del volumen o LXC con el control detenido es la opción preferida. Probar restauraciones periódicamente en una instancia aislada y arrancar inicialmente con agentes read-only.
 
 La encryption key no tiene rotación online en el MVP. No reemplazarla sobre una base existente. Re-registrar un Agent exige conservar su secreto actual: bootstrap no autoriza sustituir el secreto de otra identidad. No hay rotación online de agent secrets en este MVP. Cambiar solo la variable del agente provoca rechazo del registro; restaurar el secreto conocido. Una recuperación offline o alta de una identidad nueva debe preservar explícitamente el historial y las políticas del agente anterior; no borrar una identidad con jobs para eludir esta guarda. La rotación del bootstrap debe coordinarse en el control y en **todos** los agentes, porque lo reutilizan al volver a registrarse tras una pérdida de conectividad.
+
+## Actualizar contenedores por lote
+
+En **Inventory**, usar **Review all updates** para revisar todos los contenedores con una actualización detectada, o marcar contenedores y usar **Review selected**. **Select updates in view** respeta la búsqueda y el filtro actuales; **Review all updates** incluye todo el inventario.
+
+La revisión muestra los excluidos y el motivo según las políticas y disponibilidad de cada agente. Un servicio Compose se ejecuta una sola vez, incluyendo sus réplicas. Confirmar la lista inicia actualizaciones de servicio o contenedor, una por vez; no actualiza stacks completos. Antes de cada operación se comprueba de nuevo el inventario y el preflight. Las políticas y locks del backend siguen aplicándose.
+
+El lote se detiene ante el primer fallo o resultado incierto. **Stop after current update** deja terminar la operación iniciada y no lanza las pendientes. Cada operación aceptada queda en **Jobs**, con un enlace desde el lote. Un resultado incierto no se reintenta automáticamente: revisar Jobs antes de lanzar otro lote.
+
+Mantener Inventory abierto hasta terminar. La cola pendiente vive en esa pantalla: cerrar o recargar la página no cancela la operación ya enviada, pero no se iniciarán las restantes. La UI advierte antes de salir durante la ejecución. El resumen del lote no persiste al cerrar la pantalla; los jobs individuales sí.
