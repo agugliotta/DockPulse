@@ -77,13 +77,23 @@ export type DryRunPlan = {
   warnings?: string[];
 };
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api/v1${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', 'X-DockPulse-User': 'web-admin', ...(init.headers || {}) }
   });
   const body = res.status === 204 ? null : await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(body?.error || `Request failed (${res.status})`, res.status);
   return body as T;
 }
 export const short = (v?: string) => (v ? v.replace('sha256:', '').slice(0, 12) : '—');

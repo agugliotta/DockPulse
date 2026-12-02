@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 const containers = ['first', 'second', 'third', 'protected', 'replica'].map((name, index) => ({
   id: name,
   name,
-  agent_id: 'media',
+  agent_id: name === 'third' ? 'other-host' : 'media',
   docker_id: name,
   image: `example/${name}:latest`,
   tag: 'latest',
@@ -24,18 +24,35 @@ const containers = ['first', 'second', 'third', 'protected', 'replica'].map((nam
 }));
 
 async function mockBatch(page: Page) {
-  const state = { updates: [] as string[], jobStatus: 'running', blocked: false, failDispatch: false };
+  const state = {
+    updates: [] as string[],
+    jobStatus: 'running',
+    blocked: false,
+    offline: false,
+    failDispatch: false,
+    dispatchStatus: 502,
+    failPoll: false
+  };
   await page.route('**/api/v1/**', async (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (path.endsWith('/health')) return route.fulfill({ json: { status: 'ok', version: 'test' } });
     if (path === '/api/v1/containers') return route.fulfill({ json: containers });
     const c = containers.find((c) => path.startsWith(`/api/v1/containers/${c.id}`));
     if (c && path.endsWith('/preflight')) {
-      const blocked = c.protected || (state.blocked && c.id === 'first');
+      const offline = state.offline && c.agent_id === 'media';
+      const blocked = c.protected || offline || (state.blocked && c.id === 'first');
       return route.fulfill({
         json: {
           can_update: !blocked,
-          checks: blocked ? [{ status: 'block', message: 'Protected by policy.' }] : []
+          checks: blocked
+            ? [
+                {
+                  key: offline ? 'agent_status' : 'protected',
+                  status: 'block',
+                  message: offline ? 'Agent offline.' : 'Protected by policy.'
+                }
+              ]
+            : []
         }
       });
     }
@@ -45,10 +62,16 @@ async function mockBatch(page: Page) {
         confirm: true
       });
       state.updates.push(c.id);
-      if (state.failDispatch) return route.fulfill({ status: 502, json: { error: 'Acceptance unknown' } });
+      if (state.failDispatch && c.id === 'first')
+        return route.fulfill({
+          status: state.dispatchStatus,
+          json: { error: 'Dispatch rejected or unknown' }
+        });
       return route.fulfill({ status: 202, json: { id: `job-${c.id}`, status: 'running' } });
     }
     if (c) return route.fulfill({ json: c });
+    if (path === '/api/v1/jobs/job-first' && state.failPoll)
+      return route.fulfill({ status: 404, json: { error: 'Job unavailable' } });
     if (path.startsWith('/api/v1/jobs/job-'))
       return route.fulfill({
         json: {
@@ -63,7 +86,7 @@ async function mockBatch(page: Page) {
   return state;
 }
 
-test('batch reviews exclusions and replicas, confirms and dispatches sequentially, stopping on failure', async ({
+test('batch reviews exclusions and replicas, continues after a confirmed failure and retries only failed targets', async ({
   page
 }) => {
   const state = await mockBatch(page);
@@ -76,14 +99,17 @@ test('batch reviews exclusions and replicas, confirms and dispatches sequentiall
   await batch.getByRole('button', { name: 'Confirm 3 updates' }).click();
   await expect.poll(() => state.updates).toEqual(['first']);
   await expect(batch.getByRole('link', { name: 'View job' })).toHaveCount(1);
-  state.jobStatus = 'succeeded';
-  await expect.poll(() => state.updates).toEqual(['first', 'second']);
   state.jobStatus = 'failed';
-  await expect(
-    batch.getByText('Batch stopped. Review the results before starting another batch.')
-  ).toBeVisible();
-  expect(state.updates).toEqual(['first', 'second']);
-  await expect(batch.getByText('Batch stopped before this update started.')).toBeVisible();
+  await expect.poll(() => state.updates).toEqual(['first', 'second']);
+  state.jobStatus = 'succeeded';
+  await expect(batch.getByText('Batch finished.', { exact: true })).toBeVisible();
+  expect(state.updates).toEqual(['first', 'second', 'third']);
+  await expect(batch.getByText('2 updated · 1 failed · 0 pending')).toBeVisible();
+  await batch.getByRole('button', { name: 'Review failed updates (1)' }).click();
+  expect(state.updates).toEqual(['first', 'second', 'third']);
+  await batch.getByRole('button', { name: 'Confirm 1 updates' }).click();
+  await expect(batch.getByText('3 updated · 0 failed · 0 pending')).toBeVisible();
+  expect(state.updates).toEqual(['first', 'second', 'third', 'first']);
 });
 
 test('batch selection scopes the update and revalidates policies after confirmation', async ({ page }) => {
@@ -93,9 +119,7 @@ test('batch selection scopes the update and revalidates policies after confirmat
   await expect(page.getByRole('button', { name: 'Confirm 1 updates' })).toBeEnabled();
   state.blocked = true;
   await page.getByRole('button', { name: 'Confirm 1 updates' }).click();
-  await expect(
-    page.getByText('Batch stopped. Review the results before starting another batch.')
-  ).toBeVisible();
+  await expect(page.getByText('Batch finished.', { exact: true })).toBeVisible();
   expect(state.updates).toEqual([]);
 });
 
@@ -113,14 +137,51 @@ test('stop waits for the current job and prevents any subsequent update', async 
   expect(state.updates).toEqual(['first']);
 });
 
-test('uncertain dispatch stops the batch without retrying the mutation', async ({ page }) => {
+test('uncertain dispatch pauses the affected agent and continues other hosts', async ({ page }) => {
   const state = await mockBatch(page);
   state.failDispatch = true;
+  state.jobStatus = 'succeeded';
   await page.getByRole('button', { name: 'Review all updates (5)' }).click();
   await page.getByRole('button', { name: 'Confirm 3 updates' }).click();
-  await expect(page.getByText('Acceptance unknown', { exact: false })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
-  expect(state.updates).toEqual(['first']);
+  await expect(page.getByText('Batch finished.', { exact: true })).toBeVisible();
+  expect(state.updates).toEqual(['first', 'third']);
+  await expect(page.getByText('1 updated · 0 failed · 2 pending')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Review failed updates/ })).toHaveCount(0);
+});
+
+test('explicit dispatch rejection continues to the next target on the same agent', async ({ page }) => {
+  const state = await mockBatch(page);
+  state.failDispatch = true;
+  state.dispatchStatus = 409;
+  state.jobStatus = 'succeeded';
+  await page.getByRole('button', { name: 'Review all updates (5)' }).click();
+  await page.getByRole('button', { name: 'Confirm 3 updates' }).click();
+  await expect(page.getByText('Batch finished.', { exact: true })).toBeVisible();
+  expect(state.updates).toEqual(['first', 'second', 'third']);
+  await expect(page.getByText('2 updated · 1 failed · 0 pending')).toBeVisible();
+});
+
+test('lost job tracking pauses its agent even when polling returns 404', async ({ page }) => {
+  const state = await mockBatch(page);
+  state.failPoll = true;
+  state.jobStatus = 'succeeded';
+  await page.getByRole('button', { name: 'Review all updates (5)' }).click();
+  await page.getByRole('button', { name: 'Confirm 3 updates' }).click();
+  await expect(page.getByText('Batch finished.', { exact: true })).toBeVisible();
+  expect(state.updates).toEqual(['first', 'third']);
+  await expect(page.getByText('1 updated · 0 failed · 2 pending')).toBeVisible();
+});
+
+test('agent going offline after review pauses its targets and continues other hosts', async ({ page }) => {
+  const state = await mockBatch(page);
+  await page.getByRole('button', { name: 'Review all updates (5)' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm 3 updates' })).toBeEnabled();
+  state.offline = true;
+  state.jobStatus = 'succeeded';
+  await page.getByRole('button', { name: 'Confirm 3 updates' }).click();
+  await expect(page.getByText('Batch finished.', { exact: true })).toBeVisible();
+  expect(state.updates).toEqual(['third']);
+  await expect(page.getByText('1 updated · 0 failed · 2 pending')).toBeVisible();
 });
 
 test('standalone selection completes and review fits mobile and desktop', async ({ page }, testInfo) => {
