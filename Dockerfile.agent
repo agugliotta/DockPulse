@@ -7,8 +7,23 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/dockpulse/dockpulse/internal/version.Current=${VERSION}" -o /out/dockpulse-agent ./cmd/dockpulse-agent
 
+FROM alpine:3.22 AS compose
+ARG TARGETARCH
+ARG COMPOSE_VERSION=5.8.0
+RUN apk add --no-cache curl
+RUN set -eu; \
+    case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; esac; \
+    asset="docker-compose-linux-$arch"; \
+    url="https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}"; \
+    curl -fsSL "$url/$asset" -o "$asset"; \
+    curl -fsSL "$url/$asset.sha256" -o "$asset.sha256"; \
+    sha256sum -c "$asset.sha256"; \
+    mv "$asset" /docker-compose; chmod 755 /docker-compose
+
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates tzdata docker-cli docker-cli-compose
+RUN apk add --no-cache ca-certificates tzdata docker-cli
+COPY --from=compose /docker-compose /usr/libexec/docker/cli-plugins/docker-compose
+RUN docker compose version
 COPY --from=build /out/dockpulse-agent /usr/local/bin/dockpulse-agent
 ENV DOCKPULSE_AGENT_LISTEN_ADDR=:9090
 EXPOSE 9090

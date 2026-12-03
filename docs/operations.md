@@ -359,3 +359,9 @@ La revisión muestra los excluidos y el motivo según las políticas y disponibi
 Los fallos confirmados se marcan como fallidos y el lote continúa. Un resultado incierto, la pérdida del seguimiento del job o un agente desconectado pausa únicamente los pendientes de ese agente; los otros hosts continúan. **Stop after current update** deja terminar la operación iniciada y no lanza las pendientes. Cada operación aceptada queda en **Jobs**, con un enlace desde el lote. El resumen distingue actualizados, fallidos y pendientes. **Review failed updates** vuelve a revisar solo los fallos confirmados y requiere otra confirmación; nunca reintenta automáticamente ni incluye agentes pausados. Revisar Jobs y la salud del agente antes de volver a seleccionar operaciones con resultado incierto.
 
 Mantener Inventory abierto hasta terminar. La cola pendiente vive en esa pantalla: cerrar o recargar la página no cancela la operación ya enviada, pero no se iniciarán las restantes. La UI advierte antes de salir durante la ejecución. El resumen del lote no persiste al cerrar la pantalla; los jobs individuales sí.
+
+### Rechazos del agente y versión de Compose
+
+Los rechazos explícitos 4xx del agente conservan su código en la API del control. El lote los trata como fallos confirmados; los errores de transporte, respuestas inválidas y errores 5xx siguen siendo inciertos y mantienen el bloqueo de ejecución.
+
+La imagen del agente incluye Docker Compose 5.8.0 desde el release oficial, verificando su checksum al construirla. Una versión de Compose distinta puede calcular un `config-hash` diferente para los mismos archivos. Si aparece `Compose configuration differs`, comparar el hash del host y el del agente con el hash desplegado antes de modificar la configuración. La comprobación no se omite: sigue bloqueando cambios reales o pérdida de variables de interpolación.
