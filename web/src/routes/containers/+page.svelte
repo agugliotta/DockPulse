@@ -4,6 +4,7 @@
   import Status from '#lib/Status.svelte';
   import PolicyStatus from '#lib/PolicyStatus.svelte';
   import ImageStatus from '#lib/ImageStatus.svelte';
+  import BatchList from '#lib/BatchList.svelte';
   import BulkUpdate from '#lib/BulkUpdate.svelte';
   let selected = $state<string[]>([]);
   let batch = $state<Container[] | null>(null);
@@ -62,6 +63,7 @@
       >
     </div>
   </header>
+  <BatchList />
   {#if batch}<BulkUpdate targets={batch} onclose={closeBatch} />{/if}
   <div class="toolbar">
     <input class="search" bind:value={query} placeholder="Search container, image or stack…" /><select

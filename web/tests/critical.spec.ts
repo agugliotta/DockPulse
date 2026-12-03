@@ -54,6 +54,7 @@ test.beforeEach(async ({ page }) => {
       return route.fulfill({ json: { status: 'ok', service: 'dockpulse-control', version: '0.3.3' } });
     if (path === '/api/v1/agents') return route.fulfill({ json: [agent] });
     if (path === '/api/v1/containers') return route.fulfill({ json: [container] });
+    if (path === '/api/v1/batches') return route.fulfill({ json: [] });
     if (path === '/api/v1/jobs') return route.fulfill({ json: [] });
     if (path === `/api/v1/containers/${container.id}`) return route.fulfill({ json: container });
     if (path === `/api/v1/containers/${container.id}/preflight`) return route.fulfill({ json: preflight });

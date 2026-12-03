@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, jobActionDescription, jobActionLabel, since, type Job } from '#lib/api.ts';
+  import BatchList from '#lib/BatchList.svelte';
   import Status from '#lib/Status.svelte';
   let jobs = $state<Job[]>([]);
   let loading = $state(true);
@@ -25,6 +26,7 @@
       <p>Previews, update executions, actors and results in one timeline.</p>
     </div>
   </header>
+  <BatchList />
   {#if error}<div class="callout errorbox">{error}</div>{/if}
   <section class="panel">
     <div class="panel-head">

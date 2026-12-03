@@ -358,7 +358,13 @@ La revisión muestra los excluidos y el motivo según las políticas y disponibi
 
 Los fallos confirmados se marcan como fallidos y el lote continúa. Un resultado incierto, la pérdida del seguimiento del job o un agente desconectado pausa únicamente los pendientes de ese agente; los otros hosts continúan. **Stop after current update** deja terminar la operación iniciada y no lanza las pendientes. Cada operación aceptada queda en **Jobs**, con un enlace desde el lote. El resumen distingue actualizados, fallidos y pendientes. **Review failed updates** vuelve a revisar solo los fallos confirmados y requiere otra confirmación; nunca reintenta automáticamente ni incluye agentes pausados. Revisar Jobs y la salud del agente antes de volver a seleccionar operaciones con resultado incierto.
 
-Mantener Inventory abierto hasta terminar. La cola pendiente vive en esa pantalla: cerrar o recargar la página no cancela la operación ya enviada, pero no se iniciarán las restantes. La UI advierte antes de salir durante la ejecución. El resumen del lote no persiste al cerrar la pantalla; los jobs individuales sí.
+La confirmación crea un lote persistente en SQLite y abre **Batch progress**. El servidor ejecuta la cola: se puede abrir **View job**, volver mediante **Back to batch progress**, recargar o cerrar el navegador sin perder el progreso ni detener las operaciones pendientes. **Inventory** y **Activity** muestran los últimos 50 lotes guardados con enlaces al detalle. Los lotes anteriores a esta versión no tienen agrupación persistente; sus jobs siguen en Activity.
+
+Solo se admite un lote activo a la vez. El servidor revalida políticas y comprueba que no haya otra mutación activa o sin resolver en el agente antes de despachar. Cada intento se guarda antes del envío; tras un reinicio se consulta el job ya creado, sin reenviarlo. Una interrupción entre guardar el intento y registrar el job se marca como incierta y pausa ese agente. Si un job no termina en 25 minutos, se pausa ese agente y se continúa en otros hosts; el lock del job no se elimina automáticamente.
+
+**Stop after current update** se guarda en el servidor y deja terminar el job iniciado. Repetir la petición de creación con el mismo identificador y selección devuelve el mismo lote. El resumen de actualizados, fallidos, pendientes y omitidos permanece disponible después de terminar. Los pendientes con resultado incierto requieren revisar Jobs antes de seleccionarlos en un lote nuevo.
+
+Al volver a una versión anterior del control sin soporte de lotes, la cola deja de procesarse, aunque los jobs enviados pueden seguir ejecutándose. Revisar el estado antes de volver a iniciar operaciones; conservar la base SQLite para recuperar el lote al reinstalar una versión compatible.
 
 ### Rechazos del agente y versión de Compose
 
