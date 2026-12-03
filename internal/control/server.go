@@ -556,8 +556,7 @@ func (s *Server) selfUpdate(w http.ResponseWriter, r *http.Request) {
 	var out domain.ActionResponse
 	err = s.agentCall(r.Context(), a, "POST", "/self-update", domain.SelfUpdateRequest{ControlJobID: j.ID, TargetVersion: in.TargetVersion, Confirm: in.Confirm}, &out)
 	if err != nil {
-		s.dispatchFailed(j.ID, err)
-		problem(w, 502, err.Error())
+		s.dispatchProblem(w, j.ID, err)
 		return
 	}
 	if err = s.store.SetAgentJob(r.Context(), j.ID, out.JobID); err != nil {
@@ -663,8 +662,7 @@ func (s *Server) action(kind string) http.HandlerFunc {
 		var out domain.ActionResponse
 		err = s.agentCall(r.Context(), a, "POST", path, domain.ActionRequest{ControlJobID: j.ID, ContainerID: c.DockerID, Scope: in.Scope, Confirm: in.Confirm, SensitivePolicy: policy}, &out)
 		if err != nil {
-			s.dispatchFailed(j.ID, err)
-			problem(w, 502, err.Error())
+			s.dispatchProblem(w, j.ID, err)
 			return
 		}
 		if err = s.store.SetAgentJob(r.Context(), j.ID, out.JobID); err != nil {
@@ -685,7 +683,25 @@ type agentRejection struct {
 }
 
 func (e *agentRejection) Error() string {
-	return fmt.Sprintf("agent rejected request (%d): %s", e.status, e.message)
+	message := e.message
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(message), &body) == nil && body.Error != "" {
+		message = body.Error
+	}
+	return fmt.Sprintf("agent rejected request (%d): %s", e.status, message)
+}
+
+// Preserve explicit rejections so clients can distinguish them from uncertain dispatches.
+func (s *Server) dispatchProblem(w http.ResponseWriter, id string, cause error) {
+	s.dispatchFailed(id, cause)
+	status := http.StatusBadGateway
+	var rejection *agentRejection
+	if errors.As(cause, &rejection) && rejection.status >= 400 && rejection.status < 500 {
+		status = rejection.status
+	}
+	problem(w, status, cause.Error())
 }
 
 func (s *Server) dispatchFailed(id string, cause error) {

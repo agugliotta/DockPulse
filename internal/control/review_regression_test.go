@@ -61,7 +61,7 @@ func TestServiceUpdateBlocksProtectedReplica(t *testing.T) {
 }
 
 func TestDispatchOnlyReleasesLockOnExplicitRejection(t *testing.T) {
-	for _, status := range []int{409, 500, 200, 202} {
+	for _, status := range []int{400, 401, 403, 409, 500, 200, 202} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			s, st := reviewServer(t, []domain.Container{{DockerID: "one", Name: "app", RuntimeStatus: "running", ManagementKind: "docker-run", Manageable: true}})
 			s.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -73,12 +73,19 @@ func TestDispatchOnlyReleasesLockOnExplicitRejection(t *testing.T) {
 			})}
 			res := httptest.NewRecorder()
 			s.Handler().ServeHTTP(res, httptest.NewRequest("POST", "/api/v1/containers/a:one/update", bytes.NewBufferString(`{"confirm":true}`)))
+			wantHTTP := http.StatusBadGateway
+			if status >= 400 && status < 500 {
+				wantHTTP = status
+			}
+			if res.Code != wantHTTP {
+				t.Fatalf("agent status %d became HTTP %d: %s", status, res.Code, res.Body.String())
+			}
 			jobs, err := st.Jobs(t.Context(), 10)
 			if err != nil || len(jobs) != 1 {
 				t.Fatalf("missing job: %+v %v", jobs, err)
 			}
 			want := domain.StatusQueued
-			if status == 409 {
+			if status >= 400 && status < 500 {
 				want = domain.StatusFailed
 			}
 			if jobs[0].Status != want {
@@ -137,5 +144,12 @@ func TestDispatchFailurePreservesCompletedJob(t *testing.T) {
 	events, err := st.Events(t.Context(), job.ID, 0)
 	if err != nil || len(events) != 0 {
 		t.Fatalf("completed job received an uncertain-dispatch warning: %+v %v", events, err)
+	}
+}
+
+func TestAgentRejectionMessageUnwrapsJSON(t *testing.T) {
+	err := &agentRejection{status: 409, message: `{"error":"Compose configuration differs","status":409}`}
+	if got := err.Error(); got != "agent rejected request (409): Compose configuration differs" {
+		t.Fatal(got)
 	}
 }
