@@ -45,6 +45,10 @@
 </script>
 
 <section class="page">
+  {#if job?.correlation_id?.startsWith('batch_')}<a
+      class="btn"
+      href={`/batches/${encodeURIComponent(job.correlation_id)}`}>Back to batch progress</a
+    >{/if}
   {#if job}<header class="page-head">
       <div>
         <span class="eyebrow">{job.action === 'dry-run' ? 'Preview detail' : 'Execution detail'}</span>

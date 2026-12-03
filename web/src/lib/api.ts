@@ -129,3 +129,25 @@ export const since = (v?: string) => {
   if (d < 86400) return `${Math.round(d / 3600)}h ago`;
   return `${Math.round(d / 86400)}d ago`;
 };
+
+export type BatchEntry = {
+  container_id: string;
+  name: string;
+  agent_id: string;
+  scope: string;
+  status: string;
+  message: string;
+  job_id?: string;
+};
+export type UpdateBatch = {
+  id: string;
+  status: string;
+  stop_requested: boolean;
+  requested_by: string;
+  created_at: string;
+  entries: BatchEntry[];
+};
+export const batchCounts = (batch: UpdateBatch) => {
+  const count = (...states: string[]) => batch.entries.filter((e) => states.includes(e.status)).length;
+  return `${count('succeeded')} updated · ${count('failed')} failed · ${count('pending', 'running', 'dispatching', 'paused', 'unknown', 'not-started')} pending · ${count('skipped', 'excluded')} skipped`;
+};
