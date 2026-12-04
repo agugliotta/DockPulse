@@ -239,7 +239,8 @@ test('system distinguishes installed versions, stable release and update actions
       json: {
         version: '0.3.3',
         target_version: 'latest',
-        release: { version: 'v0.3.5', checked_at: new Date().toISOString() },
+        release: { version: '0.4.0', tag: 'control-v0.4.0', checked_at: new Date().toISOString() },
+        agent_release: { version: '0.3.5', tag: 'agent-v0.3.5', checked_at: new Date().toISOString() },
         agents: [
           { ...agent, version: '0.3.3' },
           { ...agent, id: 'current', name: 'current-agent', version: 'v0.3.5' },
@@ -255,9 +256,9 @@ test('system distinguishes installed versions, stable release and update actions
   await expect(page.locator('.stat').filter({ hasText: 'Installed control version' })).toContainText(
     'Update available'
   );
-  await expect(page.getByRole('link', { name: 'Release notes' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Release notes', exact: true })).toHaveAttribute(
     'href',
-    'https://github.com/agugliotta/DockPulse/releases/tag/v0.3.5'
+    'https://github.com/agugliotta/DockPulse/releases/tag/control-v0.4.0'
   );
   const old = page.getByRole('row').filter({ hasText: 'media-lxc' });
   await expect(old).toContainText('Update available');
@@ -307,7 +308,8 @@ test('system respects a pinned target even when a newer release exists', async (
         version: '0.3.3',
         target_version: '0.3.3',
         agents: [{ ...agent, version: '0.3.3' }],
-        release: { version: 'v0.3.5', checked_at: new Date().toISOString() }
+        release: { version: '0.4.0', tag: 'control-v0.4.0', checked_at: new Date().toISOString() },
+        agent_release: { version: '0.3.5', tag: 'agent-v0.3.5', checked_at: new Date().toISOString() }
       }
     })
   );
@@ -373,4 +375,48 @@ test('manager allows and blocks sensitive updates without changing agent files',
   allowed = true;
   await page.reload();
   await expect(page.getByText('Updates allowed', { exact: true })).toBeVisible();
+});
+
+test('compatibility is independent of release freshness and offers recovery', async ({ page }) => {
+  await page.route('**/api/v1/system', (route) =>
+    route.fulfill({
+      json: {
+        version: '0.4.0',
+        target_version: 'latest',
+        release: { version: '0.4.0', tag: 'control-v0.4.0', checked_at: new Date().toISOString() },
+        agent_release: { version: '0.3.12', tag: 'agent-v0.3.12', checked_at: new Date().toISOString() },
+        agents: [
+          {
+            ...agent,
+            version: '0.3.10',
+            compatibility: {
+              status: 'compatible',
+              reason: 'Agent protocol matches the server contract (v1).'
+            }
+          },
+          {
+            ...agent,
+            id: 'old',
+            name: 'old-protocol',
+            version: '0.3.9',
+            compatibility: {
+              status: 'incompatible',
+              reason: 'Agent protocol is too old. Agent update required; use self-update below.'
+            }
+          },
+          { ...agent, id: 'unknown', name: 'unknown-protocol', version: '0.3.12' }
+        ]
+      }
+    })
+  );
+  await page.goto('/system');
+  const compatible = page.getByRole('row').filter({ hasText: 'media-lxc' });
+  await expect(compatible).toContainText('compatible');
+  await expect(compatible).toContainText('Update available');
+  const incompatible = page.getByRole('row').filter({ hasText: 'old-protocol' });
+  await expect(incompatible).toContainText('Agent update required');
+  await expect(incompatible.getByRole('button', { name: 'Update to 0.3.12' })).toBeEnabled();
+  const unknown = page.getByRole('row').filter({ hasText: 'unknown-protocol' });
+  await expect(unknown).toContainText('Up to date');
+  await expect(unknown).toContainText('Compatibility has not been verified');
 });

@@ -3,6 +3,8 @@ export type Agent = {
   name: string;
   base_url: string;
   version: string;
+  protocol?: number;
+  compatibility?: { status: string; reason: string };
   read_only: boolean;
   status: 'healthy' | 'degraded' | 'offline';
   last_heartbeat: string;
@@ -53,7 +55,9 @@ export type JobEvent = { id: number; job_id: string; level: string; message: str
 export type SystemInfo = {
   version: string;
   target_version: string;
-  release: { version: string; checked_at: string; error?: string };
+  release: { version: string; tag?: string; checked_at: string; error?: string };
+  agent_release?: { version: string; tag?: string; checked_at: string; error?: string };
+  protocol?: number;
   agents: Agent[];
 };
 export type PreflightCheck = {

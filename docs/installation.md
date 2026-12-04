@@ -101,7 +101,7 @@ openssl rand -hex 32
 Editar `deploy/control.env` y asignar:
 
 ```dotenv
-DOCKPULSE_VERSION=0.3.0
+DOCKPULSE_CONTROL_VERSION=0.3.12
 DOCKPULSE_UPDATE_VERSION=latest
 DOCKPULSE_ENCRYPTION_KEY=<PRIMERA_SALIDA_BASE64>
 DOCKPULSE_BOOTSTRAP_TOKEN=<SEGUNDA_SALIDA_HEX>
@@ -112,7 +112,7 @@ Responsabilidad de cada secreto:
 
 - `DOCKPULSE_ENCRYPTION_KEY` cifra en SQLite los secrets de Agents. Guardar una copia segura fuera del LXC.
 - `DOCKPULSE_BOOTSTRAP_TOKEN` permite crear Agents. Los Agents deben usar el mismo valor; re-registrar una identidad existente exige además conservar su secret individual. Bootstrap no permite reemplazar ese secret.
-- `DOCKPULSE_VERSION` puede quedar fijado a `0.3.0` o apuntar a `latest`.
+- `DOCKPULSE_CONTROL_VERSION` puede quedar fijado a `0.3.12` o apuntar a `latest`.
 - `DOCKPULSE_UPDATE_VERSION` es el target que muestra **System** para operaciones de actualización.
 
 No reemplazar la encryption key sobre una base existente: el Server dejaría de poder descifrar los secrets almacenados.
@@ -227,7 +227,7 @@ openssl rand -hex 32
 Editar `deploy/agent.env`. Ejemplo para el LXC `10.10.0.101`:
 
 ```dotenv
-DOCKPULSE_VERSION=0.3.0
+DOCKPULSE_AGENT_VERSION=0.3.12
 DOCKPULSE_UPDATE_VERSION=latest
 DOCKPULSE_AGENT_ID=lxc-101
 DOCKPULSE_AGENT_NAME=docker-lxc-101
@@ -249,16 +249,7 @@ DOCKPULSE_SELF_UPDATE_SERVICE=agent
 
 Para que un Agent pueda actualizarse a sí mismo desde **System**, cambiar `DOCKPULSE_READ_ONLY=false` y `DOCKPULSE_SELF_UPDATE_ENABLED=true`. El Compose file debe estar disponible dentro del contenedor en `DOCKPULSE_SELF_UPDATE_DIR`; el ejemplo monta `/opt/dockpulse` en modo read-only, suficiente para ejecutar `docker compose pull` y `docker compose up -d`.
 
-Para auto-actualizar el Server, instalar también un Agent en el LXC central del Server y configurar su self-update apuntando al Compose del control plane:
-
-```dotenv
-DOCKPULSE_SELF_UPDATE_ENABLED=true
-DOCKPULSE_SELF_UPDATE_DIR=/opt/dockpulse
-DOCKPULSE_SELF_UPDATE_PROJECT=dockpulse-control
-DOCKPULSE_SELF_UPDATE_SERVICE=dockpulse-control
-```
-
-Ese Agent central es quien accede al Docker socket local del LXC Server; el control plane sigue sin montar sockets Docker.
+El self-update actualiza únicamente el Agent. Para actualizar el Server, usar su Compose con `DOCKPULSE_CONTROL_VERSION`; no apuntar el self-update del Agent al servicio de control.
 
 Reglas de identidad:
 
@@ -451,7 +442,7 @@ El MVP no expone variables para instalar una CA privada. La CA debe agregarse al
 
 ### Server
 
-Respaldar el volumen SQLite y conservar `DOCKPULSE_ENCRYPTION_KEY`. Elegir una versión publicada, cambiar `DOCKPULSE_VERSION` en `deploy/control.env` y luego ejecutar en el LXC Server:
+Respaldar el volumen SQLite y conservar `DOCKPULSE_ENCRYPTION_KEY`. Elegir una versión publicada, cambiar `DOCKPULSE_CONTROL_VERSION` en `deploy/control.env` y luego ejecutar en el LXC Server:
 
 ```bash
 cd /opt/dockpulse
@@ -469,7 +460,7 @@ Las migraciones SQLite se aplican al iniciar.
 
 ### Cada Agent
 
-Actualizar primero en modo read-only o en un LXC no crítico. Cambiar `DOCKPULSE_VERSION` en `deploy/agent.env` a la misma versión seleccionada:
+Actualizar primero en modo read-only o en un LXC no crítico. Cambiar `DOCKPULSE_AGENT_VERSION` en `deploy/agent.env` a una versión publicada del agente (independiente del servidor):
 
 ```bash
 cd /opt/dockpulse
@@ -493,7 +484,7 @@ Verificar heartbeat, inventario y dry-run antes de continuar con el siguiente Ag
 
 | Variable                    | Requerida | Default          | Descripción                                     |
 | --------------------------- | --------- | ---------------- | ----------------------------------------------- |
-| `DOCKPULSE_VERSION`         | No        | `0.3.0`          | Tag inmutable de la imagen de DockPulse         |
+| `DOCKPULSE_CONTROL_VERSION`         | No        | `0.3.12`          | Tag inmutable de la imagen de DockPulse         |
 | `DOCKPULSE_ENCRYPTION_KEY`  | Sí        | —                | Clave Base64 de 32 bytes para AES-256-GCM       |
 | `DOCKPULSE_BOOTSTRAP_TOKEN` | Sí        | —                | Token compartido para registrar Agents          |
 | `DOCKPULSE_LISTEN_ADDR`     | No        | `:8080`          | Bind interno del proceso                        |
@@ -505,7 +496,7 @@ Verificar heartbeat, inventario y dry-run antes de continuar con el siguiente Ag
 
 | Variable                      | Requerida | Default                    | Descripción                                 |
 | ----------------------------- | --------- | -------------------------- | ------------------------------------------- |
-| `DOCKPULSE_VERSION`           | No        | `0.3.0`                    | Tag inmutable de la imagen de DockPulse     |
+| `DOCKPULSE_AGENT_VERSION`           | No        | `0.3.12`                    | Tag inmutable de la imagen de DockPulse     |
 | `DOCKPULSE_AGENT_ID`          | Sí        | —                          | ID estable y único del Docker LXC           |
 | `DOCKPULSE_AGENT_NAME`        | Sí        | —                          | Nombre visible único                        |
 | `DOCKPULSE_AGENT_URL`         | Sí        | —                          | URL alcanzable desde el Server              |
@@ -519,3 +510,5 @@ Verificar heartbeat, inventario y dry-run antes de continuar con el siguiente Ag
 | `DOCKPULSE_AGENT_PORT`        | Compose   | `9090`                     | Puerto publicado por el LXC Agent           |
 
 `DOCKPULSE_COMPOSE_ROOT_1/2` son variables del Compose del Agent para montar paths. No son leídas directamente por el binario.
+
+La transición desde tags conjuntos, compatibilidad y rollback están documentados en [Releases](releases.md).

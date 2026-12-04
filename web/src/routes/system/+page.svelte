@@ -41,7 +41,10 @@
   onMount(load);
 
   const latest = $derived(system?.release?.version.replace(/^v/, '') || '');
-  const updateTarget = $derived(system?.target_version === 'latest' ? latest : system?.target_version || '');
+  const agentLatest = $derived(system?.agent_release?.version || '');
+  const updateTarget = $derived(
+    system?.target_version === 'latest' ? agentLatest : system?.target_version || ''
+  );
   const controlStatus = $derived(releaseStatus(system?.version || '', latest));
 </script>
 
@@ -63,11 +66,11 @@
         <small>{controlStatus}</small>
       </div>
       <div class="stat">
-        <span class="label">Latest stable release</span><strong>{latest || 'Unknown'}</strong>
+        <span class="label">Latest control release</span><strong>{latest || 'Unknown'}</strong>
         <small>
           {#if latest}
             <a
-              href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.release.version}`}
+              href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.release.tag || system.release.version}`}
               target="_blank"
               rel="noreferrer">Release notes</a
             >
@@ -93,6 +96,16 @@
       </div>
     {/if}
     <div class="callout">
+      Latest agent release: <span class="mono">{agentLatest || 'Unknown'}</span>.
+      {#if system.agent_release?.tag}
+        <a
+          href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.agent_release.tag}`}
+          target="_blank"
+          rel="noreferrer">Agent release notes</a
+        >
+      {/if}
+      {#if !agentLatest}{system.agent_release?.error ||
+          'Agent release check unavailable; update status is unknown.'}{/if}
       Agent update target: <span class="mono">{updateTarget || 'Unknown'}</span>
       (configured: <span class="mono">{system.target_version}</span>).
       {#if system.target_version === 'latest'}
@@ -103,8 +116,8 @@
       Agent updates require self-update to be enabled on the host.
     </div>
     <div class="callout">
-      To update the control server, use its deployment Compose or a local agent configured for the control
-      service. Updating the agents below does not automatically update the control server.
+      To update the control server, use its deployment Compose with DOCKPULSE_CONTROL_VERSION. Updating the
+      agents below does not automatically update the control server.
     </div>
     <section class="panel">
       <div class="panel-head">
@@ -119,15 +132,15 @@
         <table>
           <thead
             ><tr
-              ><th>Agent</th><th>Installed version</th><th>Release status</th><th>Health</th><th>Mode</th><th
-                >Action</th
-              ></tr
+              ><th>Agent</th><th>Installed version</th><th>Release status</th><th>Server compatibility</th><th
+                >Health</th
+              ><th>Mode</th><th>Action</th></tr
             ></thead
           >
           <tbody>
             {#each system.agents as agent}
               {@const targetComparison = compareVersions(agent.version, updateTarget)}
-              {@const agentReleaseStatus = releaseStatus(agent.version, latest)}
+              {@const agentReleaseStatus = releaseStatus(agent.version, agentLatest)}
               <tr>
                 <td
                   ><a class="name" href={`/agents/${agent.id}`}>{agent.name}</a><span class="sub"
@@ -143,6 +156,12 @@
                     label={agentReleaseStatus}
                   /></td
                 >
+                <td>
+                  <strong>{agent.compatibility?.status || 'unknown'}</strong>
+                  <span class="sub"
+                    >{agent.compatibility?.reason || 'Compatibility has not been verified.'}</span
+                  >
+                </td>
                 <td><Status value={agent.status} /><span class="sub">{since(agent.last_heartbeat)}</span></td>
                 <td>
                   {#if agent.read_only}<Status value="protected" label="Read only" />{:else}<Status
@@ -175,7 +194,7 @@
                 </td>
               </tr>
             {:else}
-              <tr><td colspan="6" class="empty">No agents registered yet.</td></tr>
+              <tr><td colspan="7" class="empty">No agents registered yet.</td></tr>
             {/each}
           </tbody>
         </table>
