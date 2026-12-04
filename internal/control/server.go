@@ -31,7 +31,7 @@ type Server struct {
 	webDir         string
 	cfg            Config
 	releaseMu      sync.Mutex
-	release        releaseInfo
+	release        map[string]releaseInfo
 	releaseExpires time.Time
 	subsMu         sync.Mutex
 	subs           map[string]map[chan domain.Event]struct{}
@@ -137,7 +137,9 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"version":        s.cfg.Version,
 		"target_version": s.cfg.TargetVersion,
-		"release":        s.latestRelease(r.Context()),
+		"release":        s.latestRelease(r.Context(), "control"),
+		"agent_release":  s.latestRelease(r.Context(), "agent"),
+		"protocol":       domain.AgentProtocol,
 		"agents":         agents,
 	})
 }
@@ -154,6 +156,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		BaseURL  string `json:"base_url"`
 		Secret   string `json:"secret"`
 		Version  string `json:"version"`
+		Protocol int    `json:"protocol"`
 		ReadOnly bool   `json:"read_only"`
 	}
 	if err := decode(r.Body, &in); err != nil {
@@ -168,7 +171,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "base_url must be http(s)")
 		return
 	}
-	a := domain.Agent{ID: in.ID, Name: in.Name, BaseURL: in.BaseURL, Version: in.Version, ReadOnly: in.ReadOnly}
+	a := domain.Agent{Protocol: in.Protocol, ID: in.ID, Name: in.Name, BaseURL: in.BaseURL, Version: in.Version, ReadOnly: in.ReadOnly}
 	if err := s.store.RegisterAgent(r.Context(), a, []byte(in.Secret)); err != nil {
 		problem(w, 409, err.Error())
 		return
@@ -463,6 +466,14 @@ func buildPreflight(c domain.Container, a domain.Agent, scope string) domain.Upd
 		pf.CanDryRun = false
 		pf.CanUpdate = false
 	}
+	compatibility := domain.AgentCompatibility(a.Protocol, a.Version)
+	if compatibility.Status == "incompatible" {
+		addDryRunBlock("compatibility", "Server compatibility", compatibility.Reason)
+	} else if compatibility.Status == "unknown" {
+		add("compatibility", "Server compatibility", "warn", compatibility.Reason)
+	} else {
+		add("compatibility", "Server compatibility", "pass", compatibility.Reason)
+	}
 	if _, err := resolveScope(c, scope); err != nil {
 		addDryRunBlock("scope", "Update scope", err.Error())
 	} else {
@@ -549,6 +560,18 @@ func (s *Server) selfUpdate(w http.ResponseWriter, r *http.Request) {
 	if in.TargetVersion == "" {
 		in.TargetVersion = s.cfg.TargetVersion
 	}
+	if in.TargetVersion == "latest" {
+		release := s.latestRelease(r.Context(), "agent")
+		if release.Version == "" {
+			problem(w, 503, "Latest agent version is unknown; retry or choose an explicit version")
+			return
+		}
+		in.TargetVersion = release.Version
+	}
+	if !stableReleaseTag.MatchString(in.TargetVersion) {
+		problem(w, 400, "target_version must be a stable agent version X.Y.Z")
+		return
+	}
 	j := domain.Job{ID: store.ID("job"), AgentID: a.ID, TargetKey: a.ID + ":self-update", Action: "self-update", Status: domain.StatusQueued, RequestedBy: user(r), CorrelationID: r.Header.Get(auth.HeaderRequest), CreatedAt: time.Now()}
 	if err = s.store.CreateJob(r.Context(), j); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -601,6 +624,9 @@ func (s *Server) performAction(ctx context.Context, containerID, kind string, in
 	a, err := s.store.Agent(ctx, c.AgentID)
 	if err != nil {
 		return domain.Job{}, 404, errors.New("agent not found")
+	}
+	if a.Compatibility.Status == "incompatible" {
+		return domain.Job{}, 409, errors.New(a.Compatibility.Reason)
 	}
 	in.Scope, err = resolveScope(c, in.Scope)
 	if err != nil {

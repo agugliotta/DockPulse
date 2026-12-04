@@ -73,13 +73,13 @@ La vista **System** muestra:
 
 - versión actual del control plane, tomada del binario en ejecución;
 - versión actual de cada Agent, reportada por heartbeat;
-- target configurado en `DOCKPULSE_UPDATE_VERSION`.
-- último release estable publicado en GitHub, con enlace a sus notas y fecha de verificación;
+- target de agentes configurado en `DOCKPULSE_AGENT_UPDATE_VERSION` (alias heredado: `DOCKPULSE_UPDATE_VERSION`).
+- último release estable de cada componente publicado en GitHub, con enlace a sus notas y fecha de verificación;
 - estado por componente: actualización disponible, al día, versión posterior al estable o sin verificar.
 
 La consulta de releases tiene un timeout de 5 segundos y cache de 5 minutos (30 segundos ante errores). Si GitHub no responde, la pantalla conserva las versiones instaladas y muestra el estado como no verificado, sin afirmar que estén al día. Esto consulta releases publicados, no verifica la disponibilidad ni el digest de las imágenes en el registry.
 
-Si `DOCKPULSE_UPDATE_VERSION=latest`, el botón de actualización usa el número del último release verificado. Sin esa verificación, el botón queda deshabilitado. Un target fijo se respeta aunque haya un release posterior; no se ofrece reinstalar la misma versión ni bajar de versión. Versiones de desarrollo o prerelease se muestran sin afirmar que estén al día. Docker resuelve el digest durante el pull.
+Si `DOCKPULSE_AGENT_UPDATE_VERSION=latest`, el botón de actualización usa el número del último release verificado. Sin esa verificación, el botón queda deshabilitado. Un target fijo se respeta aunque haya un release posterior; no se ofrece reinstalar la misma versión ni bajar de versión. Versiones de desarrollo o prerelease se muestran sin afirmar que estén al día. Docker resuelve el digest durante el pull.
 
 El self-update de Agents es opt-in. Requiere:
 
@@ -95,9 +95,11 @@ docker compose --project-directory <dir> --env-file <env-file> -f <compose-file>
 docker compose --project-directory <dir> --env-file <env-file> -f <compose-file> -p <project> up -d --no-deps <service>
 ```
 
-Para actualizar el Server con el mismo flujo, debe existir un Agent local en el LXC del Server configurado contra el servicio `dockpulse-control`. El Server por sí mismo no toca Docker.
+Para actualizar el Server, usar su Compose con `DOCKPULSE_CONTROL_VERSION`. El self-update desde System selecciona exclusivamente releases del Agent y no debe apuntar al servicio de control.
 
-Ese Agent debe configurar explícitamente el Compose de control y `deploy/control.env`. La versión se inyecta para esa ejecución; el archivo de entorno en disco no se reescribe.
+El self-update inyecta `DOCKPULSE_AGENT_VERSION` y el alias heredado `DOCKPULSE_VERSION` durante la ejecución; no reescribe el archivo de entorno. Después de verificar la salud, persistir el nuevo pin en `agent.env` para evitar que un futuro `compose up` manual restaure el pin anterior.
+
+System muestra la compatibilidad por separado de las actualizaciones disponibles. Un protocolo incompatible bloquea dry-run y updates de workloads, pero mantiene self-update para recuperación. Un agente heredado no auditado muestra compatibilidad desconocida; su comportamiento anterior se conserva, con advertencia en preflight. Consultar la [regla y tabla de transición](releases.md).
 
 ## Políticas y labels
 

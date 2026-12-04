@@ -91,7 +91,7 @@ func agentProblem(w http.ResponseWriter, status int, msg string) {
 	agentJSON(w, status, map[string]any{"error": msg, "status": status})
 }
 func (a *Agent) health(w http.ResponseWriter, r *http.Request) {
-	agentJSON(w, 200, map[string]any{"status": "ok", "agent_id": a.cfg.ID, "read_only": a.cfg.ReadOnly})
+	agentJSON(w, 200, map[string]any{"status": "ok", "agent_id": a.cfg.ID, "version": a.cfg.Version, "protocol": domain.AgentProtocol, "read_only": a.cfg.ReadOnly})
 }
 func (a *Agent) getInventory(w http.ResponseWriter, r *http.Request, _ []byte) {
 	a.mu.RLock()
@@ -470,7 +470,7 @@ func (a *Agent) register(ctx context.Context) error {
 	return nil
 }
 func (a *Agent) sendHeartbeat(ctx context.Context, inv *domain.Inventory) error {
-	return a.controlCall(ctx, "POST", "/api/v1/agents/heartbeat", domain.Heartbeat{AgentID: a.cfg.ID, Version: a.cfg.Version, ReadOnly: a.cfg.ReadOnly, Inventory: inv, SentAt: time.Now().UTC()}, nil)
+	return a.controlCall(ctx, "POST", "/api/v1/agents/heartbeat", domain.Heartbeat{Protocol: domain.AgentProtocol, AgentID: a.cfg.ID, Version: a.cfg.Version, ReadOnly: a.cfg.ReadOnly, Inventory: inv, SentAt: time.Now().UTC()}, nil)
 }
 func (a *Agent) controlCall(ctx context.Context, method, path string, input, output any) error {
 	b, err := json.Marshal(input)

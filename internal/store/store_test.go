@@ -242,3 +242,40 @@ func TestSetAgentJobDoesNotDowngradeFastTerminalJob(t *testing.T) {
 		t.Fatalf("terminal job was downgraded: %+v %v", got, err)
 	}
 }
+
+func TestAgentProtocolPersistsAcrossHeartbeatAndRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "protocol.db")
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	st, err := Open(path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = st.RegisterAgent(t.Context(), domain.Agent{ID: "a", Name: "a", Version: "0.3.10"}, []byte("secret")); err != nil {
+		t.Fatal(err)
+	}
+	a, err := st.Agent(t.Context(), "a")
+	if err != nil || a.Compatibility.Status != "compatible" {
+		t.Fatalf("legacy: %+v %v", a, err)
+	}
+	if err = st.Heartbeat(t.Context(), domain.Heartbeat{AgentID: "a", Version: "0.3.12", Protocol: 2, SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	st, err = Open(path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, err = st.Agent(t.Context(), "a")
+	if err != nil || a.Protocol != 2 || a.Compatibility.Status != "incompatible" {
+		t.Fatalf("persisted: %+v %v", a, err)
+	}
+	// Old agents still omit the field after rollback.
+	if err = st.Heartbeat(t.Context(), domain.Heartbeat{AgentID: "a", Version: "0.3.10", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	a, err = st.Agent(t.Context(), "a")
+	if err != nil || a.Protocol != 0 || a.Compatibility.Status != "compatible" {
+		t.Fatalf("rollback: %+v %v", a, err)
+	}
+}

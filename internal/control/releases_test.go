@@ -1,7 +1,6 @@
 package control
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,58 +11,61 @@ import (
 
 func TestLatestRelease(t *testing.T) {
 	for _, tc := range []struct {
-		name, body, want string
-		status           int
+		name, body, control, agent string
+		status                     int
 	}{
-		{"stable", `{"tag_name":"v0.3.5"}`, "v0.3.5", 200},
-		{"unprefixed", `{"tag_name":"0.3.5"}`, "0.3.5", 200},
-		{"rate limited", `{}`, "", 403},
-		{"unavailable", `{}`, "", 503},
-		{"malformed", `not json`, "", 200},
-		{"invalid tag", `{"tag_name":"latest"}`, "", 200},
-		{"prerelease", `{"tag_name":"v0.4.0","prerelease":true}`, "", 200},
-		{"draft", `{"tag_name":"v0.4.0","draft":true}`, "", 200},
+		{"independent", `[{"tag_name":"agent-v0.3.12"},{"tag_name":"control-v0.4.0"},{"tag_name":"v99.0.0"},{"tag_name":"control-v0.3.9"}]`, "0.4.0", "0.3.12", 200},
+		{"skip drafts and prereleases", `[{"tag_name":"agent-v1.0.0","draft":true},{"tag_name":"control-v1.0.0","prerelease":true},{"tag_name":"control-v1.0.0-rc1"}]`, "", "", 200},
+		{"one component", `[{"tag_name":"agent-v0.3.12"}]`, "", "0.3.12", 200},
+		{"rate limited", `[]`, "", "", 403},
+		{"malformed", `no`, "", "", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			s := &Server{client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				calls++
-				if r.URL.String() != "https://api.github.com/repos/agugliotta/DockPulse/releases/latest" {
-					t.Fatalf("unexpected URL: %s", r.URL)
+				if r.URL.Query().Get("per_page") != "100" {
+					t.Fatal(r.URL)
 				}
-				deadline, ok := r.Context().Deadline()
-				if !ok || time.Until(deadline) > 5*time.Second {
-					t.Fatal("missing bounded timeout")
+				if d, ok := r.Context().Deadline(); !ok || time.Until(d) > 5*time.Second {
+					t.Fatal("missing timeout")
 				}
 				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
 			})}}
-			for i := 0; i < 2; i++ {
-				got := s.latestRelease(t.Context())
-				if got.Version != tc.want || (got.Error != "") != (tc.want == "") || got.CheckedAt.IsZero() {
-					t.Fatalf("unexpected release: %+v", got)
+			for component, want := range map[string]string{"control": tc.control, "agent": tc.agent} {
+				got := s.latestRelease(t.Context(), component)
+				if got.Version != want || (got.Error != "") != (want == "") || got.CheckedAt.IsZero() {
+					t.Fatalf("%s: %+v", component, got)
 				}
 			}
 			if calls != 1 {
-				t.Fatalf("lookup not cached: %d calls", calls)
+				t.Fatal(calls)
 			}
-			s.releaseExpires = time.Now().Add(-time.Second)
-			s.latestRelease(t.Context())
+			s.releaseExpires = time.Time{}
+			s.latestRelease(t.Context(), "control")
 			if calls != 2 {
-				t.Fatal("expired cache was not refreshed")
+				t.Fatal(calls)
 			}
 		})
 	}
 }
 
-func TestLatestReleaseFailureDoesNotReportStaleVersion(t *testing.T) {
-	s := &Server{
-		release: releaseInfo{Version: "v0.3.5"},
-		client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			return nil, fmt.Errorf("network unavailable: %w", context.DeadlineExceeded)
-		})},
+func TestReleasePagination(t *testing.T) {
+	s := &Server{client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body := `[{"tag_name":"agent-v0.3.12"}]`
+		if r.URL.Query().Get("page") == "1" {
+			body = "[" + strings.Repeat(`{"tag_name":"control-v0.4.0"},`, 99) + `{"tag_name":"control-v0.4.0"}]`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}}
+	if got := s.latestRelease(t.Context(), "agent"); got.Version != "0.3.12" {
+		t.Fatal(got)
 	}
-	got := s.latestRelease(t.Context())
-	if got.Version != "" || got.Error == "" {
-		t.Fatalf("failed lookup reported a version: %+v", got)
+}
+
+func TestFailedLookupClearsStaleVersion(t *testing.T) {
+	s := &Server{release: map[string]releaseInfo{"agent": {Version: "0.3.12"}}, client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("unavailable") })}}
+	if got := s.latestRelease(t.Context(), "agent"); got.Version != "" || got.Error == "" {
+		t.Fatal(got)
 	}
 }
