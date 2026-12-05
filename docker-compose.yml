@@ -6,12 +6,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.control
-    image: dockpulse/control:${DOCKPULSE_VERSION:-latest}
+    image: dockpulse/control:${DOCKPULSE_CONTROL_VERSION:-latest}
     restart: unless-stopped
     environment:
       DOCKPULSE_ENCRYPTION_KEY: ${DOCKPULSE_ENCRYPTION_KEY:?set in .env}
       DOCKPULSE_BOOTSTRAP_TOKEN: ${DOCKPULSE_BOOTSTRAP_TOKEN:?set in .env}
-      DOCKPULSE_VERSION: ${DOCKPULSE_VERSION:-latest}
+      DOCKPULSE_VERSION: ${DOCKPULSE_CONTROL_VERSION:-latest}
       DOCKPULSE_UPDATE_VERSION: ${DOCKPULSE_UPDATE_VERSION:-latest}
     ports:
       - "${DOCKPULSE_CONTROL_PORT:-8080}:8080"
@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.agent
-    image: dockpulse/agent:${DOCKPULSE_VERSION:-latest}
+    image: dockpulse/agent:${DOCKPULSE_AGENT_VERSION:-${DOCKPULSE_VERSION:-latest}}
     restart: unless-stopped
     depends_on:
       dockpulse-control:
@@ -45,7 +45,7 @@ services:
       DOCKPULSE_BOOTSTRAP_TOKEN: ${DOCKPULSE_BOOTSTRAP_TOKEN:?set in .env}
       DOCKPULSE_READ_ONLY: ${DOCKPULSE_READ_ONLY:-true}
       DOCKPULSE_COMPOSE_ROOTS: ${DOCKPULSE_COMPOSE_ROOTS:-/opt/stacks,/srv/compose}
-      DOCKPULSE_VERSION: ${DOCKPULSE_VERSION:-latest}
+      DOCKPULSE_VERSION: ${DOCKPULSE_AGENT_VERSION:-${DOCKPULSE_VERSION:-latest}}
       DOCKPULSE_UPDATE_VERSION: ${DOCKPULSE_UPDATE_VERSION:-latest}
       DOCKPULSE_SELF_UPDATE_ENABLED: ${DOCKPULSE_SELF_UPDATE_ENABLED:-false}
       DOCKPULSE_SELF_UPDATE_DIR: ${DOCKPULSE_SELF_UPDATE_DIR:-/workspace}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
@@ -27,8 +28,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
-	cfg := control.Config{Version: version.Current, TargetVersion: env("DOCKPULSE_UPDATE_VERSION", env("DOCKPULSE_VERSION", "latest"))}
-	srv := &http.Server{Addr: addr, Handler: control.New(st, bootstrap, env("DOCKPULSE_WEB_DIR", "./web/build"), log, cfg).Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 0, IdleTimeout: 60 * time.Second}
+	cfg := control.Config{Version: version.Current, TargetVersion: env("DOCKPULSE_AGENT_UPDATE_VERSION", env("DOCKPULSE_UPDATE_VERSION", "latest"))}
+	app := control.New(st, bootstrap, env("DOCKPULSE_WEB_DIR", "./web/build"), log, cfg)
+	go app.RunBatches(context.Background())
+	srv := &http.Server{Addr: addr, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 0, IdleTimeout: 60 * time.Second}
 	log.Info("control_started", "addr", addr, "version", cfg.Version, "target_version", cfg.TargetVersion)
 	if err = srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Error("server_stopped", "error", err)

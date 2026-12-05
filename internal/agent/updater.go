@@ -94,7 +94,7 @@ func (u Updater) SelfUpdatePlan(targetVersion string) (Plan, error) {
 	if targetVersion == "" {
 		targetVersion = "latest"
 	}
-	return Plan{Target: cfg.Project + "/" + cfg.Service, Scope: "self-update", Steps: []string{"Use target DockPulse image tag " + targetVersion + " for this update", "Ask Docker Compose to download the newest image for service " + cfg.Service, "Recreate only service " + cfg.Service + " from " + cfg.Directory, "Expect the agent to briefly disconnect while Docker replaces it"}, Warnings: []string{"self-update is opt-in and depends on the host Compose file using DOCKPULSE_VERSION in the image tag"}}, nil
+	return Plan{Target: cfg.Project + "/" + cfg.Service, Scope: "self-update", Steps: []string{"Use target DockPulse image tag " + targetVersion + " for this update", "Ask Docker Compose to download the newest image for service " + cfg.Service, "Recreate only service " + cfg.Service + " from " + cfg.Directory, "Expect the agent to briefly disconnect while Docker replaces it"}, Warnings: []string{"self-update is opt-in and depends on the host Compose file using DOCKPULSE_AGENT_VERSION (or legacy DOCKPULSE_VERSION) in the image tag"}}, nil
 }
 
 func (u Updater) ExecuteSelfUpdate(ctx context.Context, targetVersion string, logf func(string, string)) error {
@@ -120,7 +120,7 @@ func (u Updater) ExecuteSelfUpdate(ctx context.Context, targetVersion string, lo
 		envFile = filepath.Join(cfg.Directory, "deploy/agent.env")
 	}
 	base := []string{"compose", "--project-directory", cfg.Directory, "--env-file", envFile, "-f", file, "-p", cfg.Project}
-	env := []string{"DOCKPULSE_VERSION=" + targetVersion, "DOCKPULSE_UPDATE_VERSION=" + targetVersion}
+	env := []string{"DOCKPULSE_AGENT_VERSION=" + targetVersion, "DOCKPULSE_VERSION=" + targetVersion, "DOCKPULSE_UPDATE_VERSION=" + targetVersion}
 	if _, err = u.runDocker(ctx, env, append(append([]string{}, base...), "pull", cfg.Service)...); err != nil {
 		return err
 	}

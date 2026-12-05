@@ -10,15 +10,17 @@ const (
 )
 
 type Agent struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	BaseURL       string    `json:"base_url"`
-	Version       string    `json:"version"`
-	ReadOnly      bool      `json:"read_only"`
-	Status        string    `json:"status"`
-	LastHeartbeat time.Time `json:"last_heartbeat"`
-	LastSync      time.Time `json:"last_sync"`
-	CreatedAt     time.Time `json:"created_at"`
+	Protocol      int           `json:"protocol"`
+	Compatibility Compatibility `json:"compatibility"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	BaseURL       string        `json:"base_url"`
+	Version       string        `json:"version"`
+	ReadOnly      bool          `json:"read_only"`
+	Status        string        `json:"status"`
+	LastHeartbeat time.Time     `json:"last_heartbeat"`
+	LastSync      time.Time     `json:"last_sync"`
+	CreatedAt     time.Time     `json:"created_at"`
 }
 
 type Container struct {
@@ -121,6 +123,7 @@ type SelfUpdateRequest struct {
 }
 
 type Heartbeat struct {
+	Protocol  int        `json:"protocol"`
 	AgentID   string     `json:"agent_id"`
 	Version   string     `json:"version"`
 	ReadOnly  bool       `json:"read_only"`

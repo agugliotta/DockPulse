@@ -3,6 +3,8 @@ export type Agent = {
   name: string;
   base_url: string;
   version: string;
+  protocol?: number;
+  compatibility?: { status: string; reason: string };
   read_only: boolean;
   status: 'healthy' | 'degraded' | 'offline';
   last_heartbeat: string;
@@ -53,7 +55,9 @@ export type JobEvent = { id: number; job_id: string; level: string; message: str
 export type SystemInfo = {
   version: string;
   target_version: string;
-  release: { version: string; checked_at: string; error?: string };
+  release: { version: string; tag?: string; checked_at: string; error?: string };
+  agent_release?: { version: string; tag?: string; checked_at: string; error?: string };
+  protocol?: number;
   agents: Agent[];
 };
 export type PreflightCheck = {
@@ -77,13 +81,23 @@ export type DryRunPlan = {
   warnings?: string[];
 };
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api/v1${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', 'X-DockPulse-User': 'web-admin', ...(init.headers || {}) }
   });
   const body = res.status === 204 ? null : await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(body?.error || `Request failed (${res.status})`, res.status);
   return body as T;
 }
 export const short = (v?: string) => (v ? v.replace('sha256:', '').slice(0, 12) : '—');
@@ -118,4 +132,26 @@ export const since = (v?: string) => {
   if (d < 3600) return `${Math.round(d / 60)}m ago`;
   if (d < 86400) return `${Math.round(d / 3600)}h ago`;
   return `${Math.round(d / 86400)}d ago`;
+};
+
+export type BatchEntry = {
+  container_id: string;
+  name: string;
+  agent_id: string;
+  scope: string;
+  status: string;
+  message: string;
+  job_id?: string;
+};
+export type UpdateBatch = {
+  id: string;
+  status: string;
+  stop_requested: boolean;
+  requested_by: string;
+  created_at: string;
+  entries: BatchEntry[];
+};
+export const batchCounts = (batch: UpdateBatch) => {
+  const count = (...states: string[]) => batch.entries.filter((e) => states.includes(e.status)).length;
+  return `${count('succeeded')} updated · ${count('failed')} failed · ${count('pending', 'running', 'dispatching', 'paused', 'unknown', 'not-started')} pending · ${count('skipped', 'excluded')} skipped`;
 };

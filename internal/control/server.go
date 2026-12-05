@@ -31,11 +31,12 @@ type Server struct {
 	webDir         string
 	cfg            Config
 	releaseMu      sync.Mutex
-	release        releaseInfo
+	release        map[string]releaseInfo
 	releaseExpires time.Time
 	subsMu         sync.Mutex
 	subs           map[string]map[chan domain.Event]struct{}
 	replay         *auth.ReplayGuard
+	batchRunnerMu  sync.Mutex
 }
 
 type Config struct {
@@ -82,6 +83,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/v1/stacks/{agent}/{project}/unignore", s.stackFlag("ignored", false))
 	m.HandleFunc("POST /api/v1/stacks/{agent}/{project}/protect", s.stackFlag("protected", true))
 	m.HandleFunc("POST /api/v1/stacks/{agent}/{project}/unprotect", s.stackFlag("protected", false))
+	m.HandleFunc("GET /api/v1/batches", s.listBatches)
+	m.HandleFunc("POST /api/v1/batches", s.createBatch)
+	m.HandleFunc("GET /api/v1/batches/{id}", s.getBatch)
+	m.HandleFunc("POST /api/v1/batches/{id}/stop", s.stopBatch)
 	m.HandleFunc("GET /api/v1/jobs", s.listJobs)
 	m.HandleFunc("GET /api/v1/jobs/{id}", s.getJob)
 	m.HandleFunc("GET /api/v1/jobs/{id}/logs", s.jobLogs)
@@ -132,7 +137,9 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"version":        s.cfg.Version,
 		"target_version": s.cfg.TargetVersion,
-		"release":        s.latestRelease(r.Context()),
+		"release":        s.latestRelease(r.Context(), "control"),
+		"agent_release":  s.latestRelease(r.Context(), "agent"),
+		"protocol":       domain.AgentProtocol,
 		"agents":         agents,
 	})
 }
@@ -149,6 +156,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		BaseURL  string `json:"base_url"`
 		Secret   string `json:"secret"`
 		Version  string `json:"version"`
+		Protocol int    `json:"protocol"`
 		ReadOnly bool   `json:"read_only"`
 	}
 	if err := decode(r.Body, &in); err != nil {
@@ -163,7 +171,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "base_url must be http(s)")
 		return
 	}
-	a := domain.Agent{ID: in.ID, Name: in.Name, BaseURL: in.BaseURL, Version: in.Version, ReadOnly: in.ReadOnly}
+	a := domain.Agent{Protocol: in.Protocol, ID: in.ID, Name: in.Name, BaseURL: in.BaseURL, Version: in.Version, ReadOnly: in.ReadOnly}
 	if err := s.store.RegisterAgent(r.Context(), a, []byte(in.Secret)); err != nil {
 		problem(w, 409, err.Error())
 		return
@@ -458,6 +466,14 @@ func buildPreflight(c domain.Container, a domain.Agent, scope string) domain.Upd
 		pf.CanDryRun = false
 		pf.CanUpdate = false
 	}
+	compatibility := domain.AgentCompatibility(a.Protocol, a.Version)
+	if compatibility.Status == "incompatible" {
+		addDryRunBlock("compatibility", "Server compatibility", compatibility.Reason)
+	} else if compatibility.Status == "unknown" {
+		add("compatibility", "Server compatibility", "warn", compatibility.Reason)
+	} else {
+		add("compatibility", "Server compatibility", "pass", compatibility.Reason)
+	}
 	if _, err := resolveScope(c, scope); err != nil {
 		addDryRunBlock("scope", "Update scope", err.Error())
 	} else {
@@ -544,6 +560,18 @@ func (s *Server) selfUpdate(w http.ResponseWriter, r *http.Request) {
 	if in.TargetVersion == "" {
 		in.TargetVersion = s.cfg.TargetVersion
 	}
+	if in.TargetVersion == "latest" {
+		release := s.latestRelease(r.Context(), "agent")
+		if release.Version == "" {
+			problem(w, 503, "Latest agent version is unknown; retry or choose an explicit version")
+			return
+		}
+		in.TargetVersion = release.Version
+	}
+	if !stableReleaseTag.MatchString(in.TargetVersion) {
+		problem(w, 400, "target_version must be a stable agent version X.Y.Z")
+		return
+	}
 	j := domain.Job{ID: store.ID("job"), AgentID: a.ID, TargetKey: a.ID + ":self-update", Action: "self-update", Status: domain.StatusQueued, RequestedBy: user(r), CorrelationID: r.Header.Get(auth.HeaderRequest), CreatedAt: time.Now()}
 	if err = s.store.CreateJob(r.Context(), j); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -556,8 +584,7 @@ func (s *Server) selfUpdate(w http.ResponseWriter, r *http.Request) {
 	var out domain.ActionResponse
 	err = s.agentCall(r.Context(), a, "POST", "/self-update", domain.SelfUpdateRequest{ControlJobID: j.ID, TargetVersion: in.TargetVersion, Confirm: in.Confirm}, &out)
 	if err != nil {
-		s.dispatchFailed(j.ID, err)
-		problem(w, 502, err.Error())
+		s.dispatchProblem(w, j.ID, err)
 		return
 	}
 	if err = s.store.SetAgentJob(r.Context(), j.ID, out.JobID); err != nil {
@@ -568,115 +595,117 @@ func (s *Server) selfUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, j)
 }
 
+type workloadAction struct {
+	Confirm bool   `json:"confirm"`
+	Scope   string `json:"scope"`
+}
+
 func (s *Server) action(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := s.store.Container(r.Context(), r.PathValue("id"))
-		if err != nil {
-			problem(w, 404, "container not found")
-			return
-		}
-		a, err := s.store.Agent(r.Context(), c.AgentID)
-		if err != nil {
-			problem(w, 404, "agent not found")
-			return
-		}
-		var in struct {
-			Confirm bool   `json:"confirm"`
-			Scope   string `json:"scope"`
-		}
+		var in workloadAction
 		if err := decode(r.Body, &in); err != nil && !errors.Is(err, io.EOF) {
 			problem(w, 400, err.Error())
 			return
 		}
-		in.Scope, err = resolveScope(c, in.Scope)
+		j, status, err := s.performAction(r.Context(), r.PathValue("id"), kind, in, store.ID("job"), user(r), r.Header.Get(auth.HeaderRequest))
 		if err != nil {
-			problem(w, 400, err.Error())
+			problem(w, status, err.Error())
 			return
 		}
-		if kind == "update" && !in.Confirm {
-			problem(w, 400, "explicit confirmation is required")
-			return
-		}
-		if kind == "update" && a.ReadOnly {
-			problem(w, 409, "agent is read-only")
-			return
-		}
-		if c.Sensitive && !c.AllowsSensitiveUpdates() {
-			problem(w, 409, "sensitive workload updates are blocked; enable them in Management policy")
-			return
-		}
-		if kind == "update" && (c.Ignored || c.Protected) {
-			problem(w, 409, "target is ignored, protected, or sensitive; change its policy before updating")
-			return
-		}
-		if kind == "update" && !c.Manageable {
-			problem(w, 409, "target is not safely manageable: "+c.SafetyReason)
-			return
-		}
-		if a.Status == "offline" {
-			problem(w, 409, "agent is offline")
-			return
-		}
-		if kind == "update" && c.ManagementKind == "compose" {
-			if err := s.validateComposePolicy(r.Context(), c, in.Scope); err != nil {
-				problem(w, 409, err.Error())
-				return
-			}
-		}
-		policy := map[string]bool{}
-		if c.SensitiveUpdatesAllowed != nil {
-			key := c.DockerID
-			if c.ManagementKind == "compose" {
-				key = c.ComposeService
-			}
-			policy[key] = c.AllowsSensitiveUpdates()
-		}
-		if in.Scope == "stack" {
-			members, err := s.store.Containers(r.Context(), c.AgentID)
-			if err != nil {
-				problem(w, 500, err.Error())
-				return
-			}
-			for _, member := range members {
-				if member.ComposeProject == c.ComposeProject && member.SensitiveUpdatesAllowed != nil {
-					policy[member.ComposeService] = member.AllowsSensitiveUpdates()
-				}
-			}
-		}
-		target := c.ID
-		if c.ManagementKind == "compose" && c.ComposeProject != "" {
-			target = c.AgentID + ":stack:" + c.ComposeProject
-		}
-		j := domain.Job{ID: store.ID("job"), AgentID: c.AgentID, ContainerID: c.ID, TargetKey: target, Action: kind, Status: domain.StatusQueued, RequestedBy: user(r), CorrelationID: r.Header.Get(auth.HeaderRequest), CreatedAt: time.Now()}
-		if err = s.store.CreateJob(r.Context(), j); err != nil {
-			if strings.Contains(err.Error(), "UNIQUE") {
-				problem(w, 409, "an update is already active for this target")
-				return
-			}
-			problem(w, 500, err.Error())
-			return
-		}
-		path := "/dry-run"
-		if kind == "update" {
-			path = "/update"
-		}
-		var out domain.ActionResponse
-		err = s.agentCall(r.Context(), a, "POST", path, domain.ActionRequest{ControlJobID: j.ID, ContainerID: c.DockerID, Scope: in.Scope, Confirm: in.Confirm, SensitivePolicy: policy}, &out)
-		if err != nil {
-			s.dispatchFailed(j.ID, err)
-			problem(w, 502, err.Error())
-			return
-		}
-		if err = s.store.SetAgentJob(r.Context(), j.ID, out.JobID); err != nil {
-			problem(w, 500, "could not persist agent job: "+err.Error())
-			return
-		}
-		if out.Plan != "" {
-			_ = s.store.UpdateJob(r.Context(), j.ID, domain.StatusSucceeded, out.Plan, "")
-		}
-		j, _ = s.store.Job(r.Context(), j.ID)
-		writeJSON(w, 202, j)
+		writeJSON(w, status, j)
 	}
+}
+
+func (s *Server) performAction(ctx context.Context, containerID, kind string, in workloadAction, jobID, requestedBy, correlationID string) (domain.Job, int, error) {
+	c, err := s.store.Container(ctx, containerID)
+	if err != nil {
+		return domain.Job{}, 404, errors.New("container not found")
+	}
+	a, err := s.store.Agent(ctx, c.AgentID)
+	if err != nil {
+		return domain.Job{}, 404, errors.New("agent not found")
+	}
+	if a.Compatibility.Status == "incompatible" {
+		return domain.Job{}, 409, errors.New(a.Compatibility.Reason)
+	}
+	in.Scope, err = resolveScope(c, in.Scope)
+	if err != nil {
+		return domain.Job{}, 400, err
+	}
+	if kind == "update" && !in.Confirm {
+		return domain.Job{}, 400, errors.New("explicit confirmation is required")
+	}
+	if kind == "update" && a.ReadOnly {
+		return domain.Job{}, 409, errors.New("agent is read-only")
+	}
+	if c.Sensitive && !c.AllowsSensitiveUpdates() {
+		return domain.Job{}, 409, errors.New("sensitive workload updates are blocked; enable them in Management policy")
+	}
+	if kind == "update" && (c.Ignored || c.Protected) {
+		return domain.Job{}, 409, errors.New("target is ignored, protected, or sensitive; change its policy before updating")
+	}
+	if kind == "update" && !c.Manageable {
+		return domain.Job{}, 409, errors.New("target is not safely manageable: " + c.SafetyReason)
+	}
+	if a.Status == "offline" {
+		return domain.Job{}, 409, errors.New("agent is offline")
+	}
+	if kind == "update" && c.ManagementKind == "compose" {
+		if err := s.validateComposePolicy(ctx, c, in.Scope); err != nil {
+			return domain.Job{}, 409, err
+		}
+	}
+	policy := map[string]bool{}
+	if c.SensitiveUpdatesAllowed != nil {
+		key := c.DockerID
+		if c.ManagementKind == "compose" {
+			key = c.ComposeService
+		}
+		policy[key] = c.AllowsSensitiveUpdates()
+	}
+	if in.Scope == "stack" {
+		members, err := s.store.Containers(ctx, c.AgentID)
+		if err != nil {
+			return domain.Job{}, 500, err
+		}
+		for _, member := range members {
+			if member.ComposeProject == c.ComposeProject && member.SensitiveUpdatesAllowed != nil {
+				policy[member.ComposeService] = member.AllowsSensitiveUpdates()
+			}
+		}
+	}
+	target := c.ID
+	if c.ManagementKind == "compose" && c.ComposeProject != "" {
+		target = c.AgentID + ":stack:" + c.ComposeProject
+	}
+	j := domain.Job{ID: jobID, AgentID: c.AgentID, ContainerID: c.ID, TargetKey: target, Action: kind, Status: domain.StatusQueued, RequestedBy: requestedBy, CorrelationID: correlationID, CreatedAt: time.Now()}
+	if err = s.store.CreateJob(ctx, j); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return domain.Job{}, 409, errors.New("an update is already active for this target")
+		}
+		return domain.Job{}, 500, err
+	}
+	path := "/dry-run"
+	if kind == "update" {
+		path = "/update"
+	}
+	var out domain.ActionResponse
+	err = s.agentCall(ctx, a, "POST", path, domain.ActionRequest{ControlJobID: j.ID, ContainerID: c.DockerID, Scope: in.Scope, Confirm: in.Confirm, SensitivePolicy: policy}, &out)
+	if err != nil {
+		s.dispatchFailed(j.ID, err)
+		return j, dispatchStatus(err), err
+	}
+	if err = s.store.SetAgentJob(ctx, j.ID, out.JobID); err != nil {
+		return domain.Job{}, 500, errors.New("could not persist agent job: " + err.Error())
+	}
+	if out.Plan != "" {
+		_ = s.store.UpdateJob(ctx, j.ID, domain.StatusSucceeded, out.Plan, "")
+	}
+	j, err = s.store.Job(ctx, j.ID)
+	if err != nil {
+		return j, 500, err
+	}
+	return j, http.StatusAccepted, nil
 }
 
 type agentRejection struct {
@@ -685,7 +714,29 @@ type agentRejection struct {
 }
 
 func (e *agentRejection) Error() string {
-	return fmt.Sprintf("agent rejected request (%d): %s", e.status, e.message)
+	message := e.message
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(message), &body) == nil && body.Error != "" {
+		message = body.Error
+	}
+	return fmt.Sprintf("agent rejected request (%d): %s", e.status, message)
+}
+
+// Preserve explicit rejections so clients can distinguish them from uncertain dispatches.
+func (s *Server) dispatchProblem(w http.ResponseWriter, id string, cause error) {
+	s.dispatchFailed(id, cause)
+	problem(w, dispatchStatus(cause), cause.Error())
+}
+
+func dispatchStatus(cause error) int {
+	status := http.StatusBadGateway
+	var rejection *agentRejection
+	if errors.As(cause, &rejection) && rejection.status >= 400 && rejection.status < 500 {
+		status = rejection.status
+	}
+	return status
 }
 
 func (s *Server) dispatchFailed(id string, cause error) {

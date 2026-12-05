@@ -73,13 +73,13 @@ La vista **System** muestra:
 
 - versión actual del control plane, tomada del binario en ejecución;
 - versión actual de cada Agent, reportada por heartbeat;
-- target configurado en `DOCKPULSE_UPDATE_VERSION`.
-- último release estable publicado en GitHub, con enlace a sus notas y fecha de verificación;
+- target de agentes configurado en `DOCKPULSE_AGENT_UPDATE_VERSION` (alias heredado: `DOCKPULSE_UPDATE_VERSION`).
+- último release estable de cada componente publicado en GitHub, con enlace a sus notas y fecha de verificación;
 - estado por componente: actualización disponible, al día, versión posterior al estable o sin verificar.
 
 La consulta de releases tiene un timeout de 5 segundos y cache de 5 minutos (30 segundos ante errores). Si GitHub no responde, la pantalla conserva las versiones instaladas y muestra el estado como no verificado, sin afirmar que estén al día. Esto consulta releases publicados, no verifica la disponibilidad ni el digest de las imágenes en el registry.
 
-Si `DOCKPULSE_UPDATE_VERSION=latest`, el botón de actualización usa el número del último release verificado. Sin esa verificación, el botón queda deshabilitado. Un target fijo se respeta aunque haya un release posterior; no se ofrece reinstalar la misma versión ni bajar de versión. Versiones de desarrollo o prerelease se muestran sin afirmar que estén al día. Docker resuelve el digest durante el pull.
+Si `DOCKPULSE_AGENT_UPDATE_VERSION=latest`, el botón de actualización usa el número del último release verificado. Sin esa verificación, el botón queda deshabilitado. Un target fijo se respeta aunque haya un release posterior; no se ofrece reinstalar la misma versión ni bajar de versión. Versiones de desarrollo o prerelease se muestran sin afirmar que estén al día. Docker resuelve el digest durante el pull.
 
 El self-update de Agents es opt-in. Requiere:
 
@@ -95,9 +95,11 @@ docker compose --project-directory <dir> --env-file <env-file> -f <compose-file>
 docker compose --project-directory <dir> --env-file <env-file> -f <compose-file> -p <project> up -d --no-deps <service>
 ```
 
-Para actualizar el Server con el mismo flujo, debe existir un Agent local en el LXC del Server configurado contra el servicio `dockpulse-control`. El Server por sí mismo no toca Docker.
+Para actualizar el Server, usar su Compose con `DOCKPULSE_CONTROL_VERSION`. El self-update desde System selecciona exclusivamente releases del Agent y no debe apuntar al servicio de control.
 
-Ese Agent debe configurar explícitamente el Compose de control y `deploy/control.env`. La versión se inyecta para esa ejecución; el archivo de entorno en disco no se reescribe.
+El self-update inyecta `DOCKPULSE_AGENT_VERSION` y el alias heredado `DOCKPULSE_VERSION` durante la ejecución; no reescribe el archivo de entorno. Después de verificar la salud, persistir el nuevo pin en `agent.env` para evitar que un futuro `compose up` manual restaure el pin anterior.
+
+System muestra la compatibilidad por separado de las actualizaciones disponibles. Un protocolo incompatible bloquea dry-run y updates de workloads, pero mantiene self-update para recuperación. Un agente heredado no auditado muestra compatibilidad desconocida; su comportamiento anterior se conserva, con advertencia en preflight. Consultar la [regla y tabla de transición](releases.md).
 
 ## Políticas y labels
 
@@ -349,3 +351,25 @@ La base vive en el volumen `dockpulse-data` y usa WAL. Para un backup consistent
 Con Proxmox, un snapshot/backup consistente del volumen o LXC con el control detenido es la opción preferida. Probar restauraciones periódicamente en una instancia aislada y arrancar inicialmente con agentes read-only.
 
 La encryption key no tiene rotación online en el MVP. No reemplazarla sobre una base existente. Re-registrar un Agent exige conservar su secreto actual: bootstrap no autoriza sustituir el secreto de otra identidad. No hay rotación online de agent secrets en este MVP. Cambiar solo la variable del agente provoca rechazo del registro; restaurar el secreto conocido. Una recuperación offline o alta de una identidad nueva debe preservar explícitamente el historial y las políticas del agente anterior; no borrar una identidad con jobs para eludir esta guarda. La rotación del bootstrap debe coordinarse en el control y en **todos** los agentes, porque lo reutilizan al volver a registrarse tras una pérdida de conectividad.
+
+## Actualizar contenedores por lote
+
+En **Inventory**, usar **Review all updates** para revisar todos los contenedores con una actualización detectada, o marcar contenedores y usar **Review selected**. **Select updates in view** respeta la búsqueda y el filtro actuales; **Review all updates** incluye todo el inventario.
+
+La revisión muestra los excluidos y el motivo según las políticas y disponibilidad de cada agente. Un servicio Compose se ejecuta una sola vez, incluyendo sus réplicas. Confirmar la lista inicia actualizaciones de servicio o contenedor, una por vez; no actualiza stacks completos. Antes de cada operación se comprueba de nuevo el inventario y el preflight. Las políticas y locks del backend siguen aplicándose.
+
+Los fallos confirmados se marcan como fallidos y el lote continúa. Un resultado incierto, la pérdida del seguimiento del job o un agente desconectado pausa únicamente los pendientes de ese agente; los otros hosts continúan. **Stop after current update** deja terminar la operación iniciada y no lanza las pendientes. Cada operación aceptada queda en **Jobs**, con un enlace desde el lote. El resumen distingue actualizados, fallidos y pendientes. **Review failed updates** vuelve a revisar solo los fallos confirmados y requiere otra confirmación; nunca reintenta automáticamente ni incluye agentes pausados. Revisar Jobs y la salud del agente antes de volver a seleccionar operaciones con resultado incierto.
+
+La confirmación crea un lote persistente en SQLite y abre **Batch progress**. El servidor ejecuta la cola: se puede abrir **View job**, volver mediante **Back to batch progress**, recargar o cerrar el navegador sin perder el progreso ni detener las operaciones pendientes. **Inventory** y **Activity** muestran los últimos 50 lotes guardados con enlaces al detalle. Los lotes anteriores a esta versión no tienen agrupación persistente; sus jobs siguen en Activity.
+
+Solo se admite un lote activo a la vez. El servidor revalida políticas y comprueba que no haya otra mutación activa o sin resolver en el agente antes de despachar. Cada intento se guarda antes del envío; tras un reinicio se consulta el job ya creado, sin reenviarlo. Una interrupción entre guardar el intento y registrar el job se marca como incierta y pausa ese agente. Si un job no termina en 25 minutos, se pausa ese agente y se continúa en otros hosts; el lock del job no se elimina automáticamente.
+
+**Stop after current update** se guarda en el servidor y deja terminar el job iniciado. Repetir la petición de creación con el mismo identificador y selección devuelve el mismo lote. El resumen de actualizados, fallidos, pendientes y omitidos permanece disponible después de terminar. Los pendientes con resultado incierto requieren revisar Jobs antes de seleccionarlos en un lote nuevo.
+
+Al volver a una versión anterior del control sin soporte de lotes, la cola deja de procesarse, aunque los jobs enviados pueden seguir ejecutándose. Revisar el estado antes de volver a iniciar operaciones; conservar la base SQLite para recuperar el lote al reinstalar una versión compatible.
+
+### Rechazos del agente y versión de Compose
+
+Los rechazos explícitos 4xx del agente conservan su código en la API del control. El lote los trata como fallos confirmados; los errores de transporte, respuestas inválidas y errores 5xx siguen siendo inciertos y mantienen el bloqueo de ejecución.
+
+La imagen del agente incluye Docker Compose 5.8.0 desde el release oficial, verificando su checksum al construirla. Una versión de Compose distinta puede calcular un `config-hash` diferente para los mismos archivos. Si aparece `Compose configuration differs`, comparar el hash del host y el del agente con el hash desplegado antes de modificar la configuración. La comprobación no se omite: sigue bloqueando cambios reales o pérdida de variables de interpolación.

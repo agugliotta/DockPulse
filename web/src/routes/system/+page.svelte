@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, since, type Job, type SystemInfo } from '#lib/api.ts';
+  import { agentLink } from '#lib/hosts.ts';
   import Status from '#lib/Status.svelte';
   import { compareVersions, releaseStatus } from '#lib/releases.ts';
 
@@ -41,7 +42,10 @@
   onMount(load);
 
   const latest = $derived(system?.release?.version.replace(/^v/, '') || '');
-  const updateTarget = $derived(system?.target_version === 'latest' ? latest : system?.target_version || '');
+  const agentLatest = $derived(system?.agent_release?.version || '');
+  const updateTarget = $derived(
+    system?.target_version === 'latest' ? agentLatest : system?.target_version || ''
+  );
   const controlStatus = $derived(releaseStatus(system?.version || '', latest));
 </script>
 
@@ -51,104 +55,131 @@
     <div>
       <span class="eyebrow">Release management</span>
       <h1>System</h1>
-      <p>Installed versions, latest stable release and agent updates.</p>
+      <p>Compare the control server and agent versions, and manage agent updates.</p>
     </div>
     <button class="btn" disabled={loading} onclick={load}>Refresh</button>
   </header>
-  {#if error}<div class="callout errorbox">{error}</div>{/if}
+  {#if error}<div class="callout errorbox" role="alert">{error}</div>{/if}
   {#if system}
-    <div class="grid stats">
-      <div class="stat" class:attn={controlStatus === 'Update available'}>
-        <span class="label">Installed control version</span><strong>{system.version || 'Unknown'}</strong>
-        <small>{controlStatus}</small>
-      </div>
-      <div class="stat">
-        <span class="label">Latest stable release</span><strong>{latest || 'Unknown'}</strong>
-        <small>
-          {#if latest}
-            <a
-              href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.release.version}`}
-              target="_blank"
-              rel="noreferrer">Release notes</a
-            >
-            · checked {since(system.release.checked_at)} · cached up to 5 min
-          {:else}Release check unavailable{/if}
-        </small>
-      </div>
-      <div class="stat">
-        <span class="label">Agents</span><strong>{system.agents.length}</strong><small
-          >{system.agents.filter((a) => !a.read_only).length} writable</small
-        >
-      </div>
-      <div class="stat">
-        <span class="label">Online</span><strong
-          >{system.agents.filter((a) => a.status !== 'offline').length}</strong
-        ><small>Heartbeat observed</small>
-      </div>
+    <div class="release-grid">
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Control server</h2>
+            <span>Runs the web app and coordinates updates</span>
+          </div>
+        </div>
+        <div class="release-values">
+          <div class="stat" class:attn={controlStatus === 'Update available'}>
+            <span class="label">Installed control version</span><strong>{system.version || 'Unknown'}</strong>
+            <small>{controlStatus}</small>
+          </div>
+          <div class="stat">
+            <span class="label">Latest control release</span><strong>{latest || 'Unknown'}</strong>
+            <small>
+              {#if latest}
+                <a
+                  href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.release.tag || system.release.version}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Release notes
+                </a>
+                · checked {since(system.release.checked_at)} · cached up to 5 min
+              {:else}Release check unavailable{/if}
+            </small>
+          </div>
+        </div>
+        {#if !latest}<p class="release-note">
+            {system.release?.error || 'Could not check the latest release.'} Update status is unknown.
+          </p>{/if}
+        <details class="tech-fold">
+          <summary>How to update the control server</summary>
+          <p>
+            Update <code>DOCKPULSE_CONTROL_VERSION</code> in the server's deployment Compose setup. Updating an
+            agent does not update the control server.
+          </p>
+        </details>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Agent releases</h2>
+            <span>Agents run on your Docker hosts</span>
+          </div>
+        </div>
+        <div class="release-values">
+          <div class="stat">
+            <span class="label">Latest agent release</span><strong>{agentLatest || 'Unknown'}</strong>
+            {#if system.agent_release?.tag}<small>
+                <a
+                  class="text-link"
+                  href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.agent_release.tag}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Agent release notes
+                </a>
+              </small>{/if}
+          </div>
+          <div class="stat">
+            <span class="label">Agent update target</span><strong>{updateTarget || 'Unknown'}</strong>
+            <small>{system.target_version === 'latest' ? 'Latest verified release' : 'Pinned version'}</small>
+          </div>
+        </div>
+        {#if !agentLatest}<p class="release-note">
+            {system.agent_release?.error || 'Agent release check unavailable; latest version is unknown.'}
+          </p>{/if}
+        {#if system.target_version !== 'latest'}<p class="release-note">
+            Updates use this pinned target, even if a newer release exists.
+          </p>{/if}
+      </section>
     </div>
-    {#if !latest}
-      <div class="callout">
-        {system.release?.error || 'Could not check the latest release.'} Installed versions are shown below; update
-        status is unknown.
-      </div>
-    {/if}
-    <div class="callout">
-      Agent update target: <span class="mono">{updateTarget || 'Unknown'}</span>
-      (configured: <span class="mono">{system.target_version}</span>).
-      {#if system.target_version === 'latest'}
-        The latest published version is used when verified.
-      {:else}
-        Updates use this pinned target, even if a newer release exists.
-      {/if}
-      Agent updates require self-update to be enabled on the host.
-    </div>
-    <div class="callout">
-      To update the control server, use its deployment Compose or a local agent configured for the control
-      service. Updating the agents below does not automatically update the control server.
-    </div>
-    <section class="panel">
+    <section class="panel spaced-panel">
       <div class="panel-head">
         <div>
           <h2>Agent self-updates</h2>
-          <span
-            >Update each agent to the target shown above. Writable mode alone does not enable self-update.</span
-          >
+          <span>Self-update must also be enabled on the host.</span>
         </div>
       </div>
       <div class="table-wrap">
         <table>
-          <thead
-            ><tr
-              ><th>Agent</th><th>Installed version</th><th>Release status</th><th>Health</th><th>Mode</th><th
-                >Action</th
-              ></tr
-            ></thead
-          >
+          <thead>
+            <tr>
+              <th>Host</th><th>Version</th><th>Server compatibility</th><th>Health & access</th><th>
+                Action
+              </th>
+            </tr>
+          </thead>
           <tbody>
-            {#each system.agents as agent}
+            {#each system.agents as agent (agent.id)}
               {@const targetComparison = compareVersions(agent.version, updateTarget)}
-              {@const agentReleaseStatus = releaseStatus(agent.version, latest)}
+              {@const agentReleaseStatus = releaseStatus(agent.version, agentLatest)}
               <tr>
-                <td
-                  ><a class="name" href={`/agents/${agent.id}`}>{agent.name}</a><span class="sub"
-                    >{agent.id}</span
-                  ></td
-                >
+                <td>
+                  <a class="name" href={agentLink(agent.id)} title={`Agent ID: ${agent.id}`}>
+                    {agent.name || agent.id}
+                  </a>
+                </td>
                 <td>
                   <span class="version-token">{agent.version || 'Unknown'}</span>
+                  <div class="release-status">
+                    <Status
+                      value={agentReleaseStatus === 'Up to date' ? 'healthy' : agentReleaseStatus}
+                      label={agentReleaseStatus}
+                    />
+                  </div>
                 </td>
-                <td
-                  ><Status
-                    value={agentReleaseStatus === 'Up to date' ? 'healthy' : agentReleaseStatus}
-                    label={agentReleaseStatus}
-                  /></td
-                >
-                <td><Status value={agent.status} /><span class="sub">{since(agent.last_heartbeat)}</span></td>
                 <td>
-                  {#if agent.read_only}<Status value="protected" label="Read only" />{:else}<Status
-                      value="healthy"
-                      label="Writable"
-                    />{/if}
+                  <strong>{agent.compatibility?.status || 'unknown'}</strong>
+                  <span class="sub">
+                    {agent.compatibility?.reason || 'Compatibility has not been verified.'}
+                  </span>
+                </td>
+                <td>
+                  <Status value={agent.status} /><span class="sub">
+                    {agent.read_only ? 'Read only' : 'Writable'} · {since(agent.last_heartbeat)}
+                  </span>
                 </td>
                 <td>
                   <button
@@ -160,7 +191,8 @@
                       targetComparison === 0 ||
                       (targetComparison !== null && targetComparison > 0)}
                     onclick={() => selfUpdate(agent.id)}
-                    >{busyAgent === agent.id
+                  >
+                    {busyAgent === agent.id
                       ? 'Starting...'
                       : targetComparison === 0
                         ? 'At target version'
@@ -168,14 +200,14 @@
                           ? 'Target is older'
                           : updateTarget
                             ? `Update to ${updateTarget}`
-                            : 'Version unverified'}</button
-                  >
+                            : 'Version unverified'}
+                  </button>
                   {#if agent.status === 'offline'}<span class="sub">Agent offline</span>
                   {:else if agent.read_only}<span class="sub">Read-only mode blocks updates</span>{/if}
                 </td>
               </tr>
             {:else}
-              <tr><td colspan="6" class="empty">No agents registered yet.</td></tr>
+              <tr><td colspan="5" class="empty">No agents registered yet.</td></tr>
             {/each}
           </tbody>
         </table>
@@ -183,3 +215,44 @@
     </section>
   {/if}
 </section>
+
+<style>
+  .release-grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .release-values {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px;
+  }
+  .release-values .stat {
+    min-width: 0;
+    min-height: 0;
+    padding: 12px;
+  }
+  .release-values .stat strong {
+    font-size: clamp(18px, 2.5vw, 28px);
+    overflow-wrap: anywhere;
+  }
+  .release-note {
+    margin: 0;
+    padding: 0 14px 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .release-status {
+    margin-top: 5px;
+  }
+  .stat a {
+    color: var(--cyan);
+    text-decoration: underline;
+  }
+  @media (max-width: 760px) {
+    .release-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

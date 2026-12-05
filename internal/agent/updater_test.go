@@ -112,7 +112,7 @@ func TestSelfUpdateInjectsRequestedVersion(t *testing.T) {
 	if err := u.ExecuteSelfUpdate(context.Background(), "latest", func(string, string) {}); err != nil {
 		t.Fatal(err)
 	}
-	wantEnv := []string{"DOCKPULSE_VERSION=latest", "DOCKPULSE_UPDATE_VERSION=latest"}
+	wantEnv := []string{"DOCKPULSE_AGENT_VERSION=latest", "DOCKPULSE_VERSION=latest", "DOCKPULSE_UPDATE_VERSION=latest"}
 	if len(runner.envs) != 2 || !reflect.DeepEqual(runner.envs[0], wantEnv) || !reflect.DeepEqual(runner.envs[1], wantEnv) {
 		t.Fatalf("self-update did not inject target version: %+v", runner.envs)
 	}

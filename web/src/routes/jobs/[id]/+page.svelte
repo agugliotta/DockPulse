@@ -7,14 +7,23 @@
     jobActionLabel,
     parsePlan,
     since,
+    type Agent,
+    type Container,
     type Job,
     type JobEvent
   } from '#lib/api.ts';
+  import { agentLink, hostName, loadHostDirectory } from '#lib/hosts.ts';
+  import { jobDisplayName } from '#lib/job-display.ts';
   import Status from '#lib/Status.svelte';
+  let hosts = $state<ReadonlyMap<string, Agent>>(new Map());
+  let workload = $state<Container | undefined>();
+  let loading = $state(true);
   let job = $state<Job | null>(null);
   let events = $state<JobEvent[]>([]);
   let error = $state('');
   let source = $state<EventSource | null>(null);
+  const host = $derived(job?.agent_id ? hostName(job.agent_id, hosts) : '');
+  const active = $derived(Boolean(job && ['queued', 'running'].includes(job.status)));
   const plan = $derived(parsePlan(job?.dry_run_plan));
   async function load() {
     try {
@@ -22,9 +31,20 @@
         api<Job>(`/jobs/${page.params.id}`),
         api<JobEvent[]>(`/jobs/${page.params.id}/logs`)
       ]);
-      if (job && ['queued', 'running'].includes(job.status)) stream();
+      if (job.container_id) {
+        void api<Container>(`/containers/${encodeURIComponent(job.container_id)}`, {
+          signal: AbortSignal.timeout(3000)
+        })
+          .then((value) => {
+            workload = value;
+          })
+          .catch(() => {});
+      }
+      if (['queued', 'running'].includes(job.status)) stream();
     } catch (e) {
       error = (e as Error).message;
+    } finally {
+      loading = false;
     }
   }
   function stream() {
@@ -40,17 +60,33 @@
     job = await api<Job>(`/jobs/${page.params.id}`);
     if (job && !['queued', 'running'].includes(job.status)) source?.close();
   }
-  onMount(load);
+  onMount(() => {
+    void load();
+    void loadHostDirectory().then((directory) => {
+      hosts = directory;
+    });
+  });
   onDestroy(() => source?.close());
 </script>
 
 <section class="page">
+  {#if job?.correlation_id?.startsWith('batch_')}
+    <a class="back-link" href={`/batches/${encodeURIComponent(job.correlation_id)}`}>
+      Back to batch progress
+    </a>
+  {:else}
+    <a class="back-link" href="/jobs">← All activity</a>
+  {/if}
   {#if job}<header class="page-head">
       <div>
-        <span class="eyebrow">{job.action === 'dry-run' ? 'Preview detail' : 'Execution detail'}</span>
-        <h1>{jobActionLabel(job.action)} <span class="mono">{job.id}</span></h1>
+        <span class="eyebrow">{jobActionLabel(job.action)}</span>
+        <h1>{jobDisplayName(job, workload, host)}</h1>
         <p>
-          {job.target_key} · {jobActionDescription(job.action)} · requested {since(job.created_at)} by {job.requested_by}
+          {jobActionDescription(job.action)} Requested {since(job.created_at)}{job.requested_by
+            ? ` by ${job.requested_by}`
+            : ''}.
+          {#if host && job.action !== 'self-update'}
+            Host: <a class="text-link" href={agentLink(job.agent_id)}>{host}</a>.{/if}
         </p>
       </div>
       <Status value={job.status} />
@@ -91,23 +127,41 @@
       <div class="panel-head">
         <div>
           <h2>Execution log</h2>
-          <span
-            >{job.action === 'dry-run'
+          <span>
+            {job.action === 'dry-run'
               ? 'Preview result'
-              : `SSE live stream · correlation ${job.correlation_id || 'n/a'}`}</span
-          >
+              : active
+                ? 'New events appear automatically'
+                : 'Recorded agent events'}
+          </span>
         </div>
         <span>{events.length} events</span>
       </div>
       <div class="log">
         {#each events as e}<div class="log-row">
-            <span>{new Date(e.created_at).toLocaleTimeString()}</span><span class={e.level}>{e.level}</span
-            ><span>{e.message}</span>
+            <span>{new Date(e.created_at).toLocaleTimeString()}</span><span class={e.level}>
+              {e.level}
+            </span><span>{e.message}</span>
           </div>{:else}<div>
             {job.action === 'dry-run'
               ? 'Preview completed. Live execution logs only appear when you run Update now.'
-              : 'Waiting for agent events...'}
+              : active
+                ? 'Waiting for agent events…'
+                : 'No agent events were recorded.'}
           </div>{/each}
       </div>
-    </section>{:else if error}<div class="callout errorbox">{error}</div>{/if}
+    </section>
+    <details class="panel tech-fold spaced-panel">
+      <summary>Job identifiers</summary>
+      <dl class="detail-list">
+        <dt>Job ID</dt>
+        <dd><code>{job.id}</code></dd>
+        <dt>Target key</dt>
+        <dd><code>{job.target_key}</code></dd>
+        {#if job.correlation_id}<dt>Correlation ID</dt>
+          <dd><code>{job.correlation_id}</code></dd>{/if}
+      </dl>
+    </details>
+  {:else if error}<div class="callout errorbox" role="alert">{error}</div>
+  {:else if loading}<p class="empty">Loading job…</p>{/if}
 </section>

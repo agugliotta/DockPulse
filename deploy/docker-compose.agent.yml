@@ -1,7 +1,7 @@
 name: dockpulse-agent
 services:
   agent:
-    image: ghcr.io/agugliotta/dockpulse-agent:${DOCKPULSE_VERSION:-latest}
+    image: ghcr.io/agugliotta/dockpulse-agent:${DOCKPULSE_AGENT_VERSION:-${DOCKPULSE_VERSION:-latest}}
     restart: unless-stopped
     environment:
       DOCKPULSE_AGENT_ID: ${DOCKPULSE_AGENT_ID:?set in the agent env file}
@@ -13,7 +13,7 @@ services:
       DOCKPULSE_READ_ONLY: ${DOCKPULSE_READ_ONLY:-true}
       DOCKPULSE_AGENT_LISTEN_ADDR: ${DOCKPULSE_AGENT_LISTEN_ADDR:-:9090}
       DOCKPULSE_COMPOSE_ROOTS: ${DOCKPULSE_COMPOSE_ROOTS:-/opt/stacks,/srv/compose}
-      DOCKPULSE_VERSION: ${DOCKPULSE_VERSION:-latest}
+      DOCKPULSE_VERSION: ${DOCKPULSE_AGENT_VERSION:-${DOCKPULSE_VERSION:-latest}}
       DOCKPULSE_UPDATE_VERSION: ${DOCKPULSE_UPDATE_VERSION:-latest}
       DOCKPULSE_SELF_UPDATE_ENABLED: ${DOCKPULSE_SELF_UPDATE_ENABLED:-false}
       DOCKPULSE_SELF_UPDATE_DIR: ${DOCKPULSE_SELF_UPDATE_DIR:-/opt/dockpulse}

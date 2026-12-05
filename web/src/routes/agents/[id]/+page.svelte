@@ -37,40 +37,46 @@
 
 {#if loading}<div class="loading"></div>{/if}
 <section class="page">
+  <a class="back-link" href="/agents">← All agents</a>
+  {#if error}<div class="callout errorbox" role="alert">{error}</div>{/if}
   {#if agent}<header class="page-head">
       <div>
         <span class="eyebrow">Agent detail</span>
-        <h1>{agent.name}</h1>
-        <p>{agent.id} · {agent.base_url}</p>
+        <h1>{agent.name || agent.id}</h1>
+        <p>Docker workloads and update status for this host.</p>
       </div>
       <div class="actions">
         <Status value={agent.status} /><button
           class="btn primary"
-          disabled={agent.status === 'offline'}
-          onclick={refresh}>↻ Refresh inventory</button
+          disabled={loading || agent.status === 'offline'}
+          onclick={refresh}
         >
+          {loading ? 'Refreshing…' : 'Refresh inventory'}
+        </button>
       </div>
     </header>
     <div class="grid stats">
       <div class="stat">
-        <span class="label">Workloads</span><strong>{containers.length}</strong><small
-          >{containers.filter((c) => c.runtime_status === 'running').length} currently running</small
-        >
+        <span class="label">Workloads</span><strong>{containers.length}</strong><small>
+          {containers.filter((c) => c.runtime_status === 'running').length} currently running
+        </small>
       </div>
       <div class="stat attn">
-        <span class="label">Updates</span><strong
-          >{containers.filter((c) => c.update_available).length}</strong
-        ><small>Registry digest changes</small>
+        <span class="label">Updates</span><strong>
+          {containers.filter((c) => c.update_available).length}
+        </strong><small>Images that differ from the registry</small>
       </div>
       <div class="stat">
-        <span class="label">Heartbeat</span><strong style="font-size:20px"
-          >{since(agent.last_heartbeat)}</strong
-        ><small>{agent.status}</small>
+        <span class="label">Heartbeat</span><strong style="font-size:20px">
+          {since(agent.last_heartbeat)}
+        </strong><small>{agent.status}</small>
       </div>
       <div class="stat">
-        <span class="label">Execution</span><strong style="font-size:20px"
-          >{agent.read_only ? 'Read only' : 'Enabled'}</strong
-        ><small>Agent-side enforcement</small>
+        <span class="label">Execution</span><strong style="font-size:20px">
+          {agent.read_only ? 'Read only' : 'Enabled'}
+        </strong><small>
+          {agent.read_only ? 'Updates blocked on this host' : 'This host accepts updates'}
+        </small>
       </div>
     </div>
     <section class="panel">
@@ -80,21 +86,42 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead
-            ><tr><th>Container</th><th>Runtime</th><th>Orchestrator</th><th>Freshness</th><th>Policy</th></tr
-            ></thead
-          ><tbody
-            >{#each containers as c}<tr
-                ><td
-                  ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
-                    class="sub">{c.image}</span
-                  ></td
-                ><td><Status value={c.runtime_status} /></td><td
-                  >{c.management_kind}<span class="sub">{c.compose_project || 'standalone'}</span></td
-                ><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td></tr
-              >{/each}</tbody
-          >
+          <thead>
+            <tr>
+              <th>Container</th><th>Runtime</th><th>Deployment</th><th>Image status</th><th>Update policy</th>
+            </tr>
+          </thead><tbody>
+            {#each containers as c (c.id)}<tr>
+                <td>
+                  <a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
+                    class="sub"
+                  >
+                    {c.image}
+                  </span>
+                </td><td><Status value={c.runtime_status} /></td><td>
+                  {c.management_kind === 'compose' ? 'Compose' : 'Standalone'}{#if c.compose_project}<span
+                      class="sub"
+                    >
+                      {c.compose_project}
+                    </span>{/if}
+                </td><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td>
+              </tr>{:else}<tr>
+                <td colspan="5" class="empty">This agent has not reported any workloads.</td>
+              </tr>{/each}
+          </tbody>
         </table>
       </div>
-    </section>{:else if error}<div class="callout errorbox">{error}</div>{/if}
+    </section>
+    <details class="panel tech-fold spaced-panel">
+      <summary>Agent connection details</summary>
+      <dl class="detail-list">
+        <dt>Agent ID</dt>
+        <dd><code>{agent.id}</code></dd>
+        <dt>Address</dt>
+        <dd><code>{agent.base_url}</code></dd>
+        <dt>Installed version</dt>
+        <dd>{agent.version || 'Unknown'}</dd>
+      </dl>
+    </details>
+  {:else if loading}<p class="empty">Loading agent…</p>{/if}
 </section>

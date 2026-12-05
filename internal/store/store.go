@@ -155,8 +155,8 @@ func (s *Store) RegisterAgent(ctx context.Context, a domain.Agent, secret []byte
 		return err
 	}
 	now := ts(time.Now())
-	_, err = tx.ExecContext(ctx, `INSERT INTO agents(id,name,base_url,secret_cipher,version,read_only,last_heartbeat,created_at) VALUES(?,?,?,?,?,?,?,?)
-	 ON CONFLICT(id) DO UPDATE SET name=excluded.name,base_url=excluded.base_url,secret_cipher=excluded.secret_cipher,version=excluded.version,read_only=excluded.read_only`, a.ID, a.Name, strings.TrimRight(a.BaseURL, "/"), ciphertext, a.Version, a.ReadOnly, now, now)
+	_, err = tx.ExecContext(ctx, `INSERT INTO agents(id,name,base_url,secret_cipher,version,read_only,last_heartbeat,created_at,protocol) VALUES(?,?,?,?,?,?,?,?,?)
+	 ON CONFLICT(id) DO UPDATE SET name=excluded.name,base_url=excluded.base_url,secret_cipher=excluded.secret_cipher,version=excluded.version,read_only=excluded.read_only,protocol=excluded.protocol`, a.ID, a.Name, strings.TrimRight(a.BaseURL, "/"), ciphertext, a.Version, a.ReadOnly, now, now, a.Protocol)
 	if err != nil {
 		return err
 	}
@@ -172,7 +172,7 @@ func (s *Store) AgentSecret(ctx context.Context, id string) ([]byte, error) {
 }
 
 func (s *Store) Heartbeat(ctx context.Context, h domain.Heartbeat) error {
-	result, err := s.db.ExecContext(ctx, "UPDATE agents SET version=?,read_only=?,last_heartbeat=? WHERE id=?", h.Version, h.ReadOnly, ts(h.SentAt), h.AgentID)
+	result, err := s.db.ExecContext(ctx, "UPDATE agents SET version=?,read_only=?,last_heartbeat=?,protocol=? WHERE id=?", h.Version, h.ReadOnly, ts(h.SentAt), h.Protocol, h.AgentID)
 	if err != nil {
 		return err
 	}
@@ -187,7 +187,7 @@ func (s *Store) Heartbeat(ctx context.Context, h domain.Heartbeat) error {
 }
 
 func (s *Store) Agents(ctx context.Context) ([]domain.Agent, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id,name,base_url,version,read_only,last_heartbeat,last_sync,created_at FROM agents ORDER BY name")
+	rows, err := s.db.QueryContext(ctx, "SELECT id,name,base_url,version,read_only,last_heartbeat,last_sync,created_at,protocol FROM agents ORDER BY name")
 	if err != nil {
 		return nil, err
 	}
@@ -197,9 +197,10 @@ func (s *Store) Agents(ctx context.Context) ([]domain.Agent, error) {
 	for rows.Next() {
 		var a domain.Agent
 		var hb, sync, created sql.NullString
-		if err := rows.Scan(&a.ID, &a.Name, &a.BaseURL, &a.Version, &a.ReadOnly, &hb, &sync, &created); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.BaseURL, &a.Version, &a.ReadOnly, &hb, &sync, &created, &a.Protocol); err != nil {
 			return nil, err
 		}
+		a.Compatibility = domain.AgentCompatibility(a.Protocol, a.Version)
 		a.LastHeartbeat = parse(hb)
 		a.LastSync = parse(sync)
 		a.CreatedAt = parse(created)
