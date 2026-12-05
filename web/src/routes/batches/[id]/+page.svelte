@@ -1,8 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { api, batchCounts, type UpdateBatch, type Container } from '#lib/api.ts';
+  import { api, batchCounts, type Agent, type UpdateBatch, type Container } from '#lib/api.ts';
+  import { hostName, loadHostDirectory } from '#lib/hosts.ts';
   import Status from '#lib/Status.svelte';
   import BulkUpdate from '#lib/BulkUpdate.svelte';
+  let hosts = $state<ReadonlyMap<string, Agent>>(new Map());
+  onMount(() => {
+    void loadHostDirectory().then((directory) => {
+      hosts = directory;
+    });
+  });
   let batch = $state<UpdateBatch | null>(null);
   let error = $state('');
   let stopping = $state(false);
@@ -72,9 +80,9 @@
     <div>
       <span class="eyebrow">Saved execution</span>
       <h1>Batch progress</h1>
-      <p>This batch runs on the server. You can leave this page and return at any time.</p>
+      <p>Track each workload in this batch. You can leave this page while updates run.</p>
     </div>
-    <a class="btn" href="/jobs">Activity</a>
+    <a class="back-link" href="/jobs">← All activity</a>
   </header>
   {#if error}<div class="callout errorbox" role="alert">
       Could not refresh progress: {error}. The server continues independently.
@@ -95,6 +103,7 @@
     </div>
     {#if retry}<BulkUpdate
         targets={retry}
+        {hosts}
         onclose={() => {
           retry = null;
         }}
@@ -102,11 +111,13 @@
     <section class="panel">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Workload</th><th>Agent / scope</th><th>Result</th></tr></thead>
+          <thead><tr><th>Workload</th><th>Host / scope</th><th>Result</th></tr></thead>
           <tbody
             >{#each batch.entries as entry}<tr>
                 <td><strong>{entry.name}</strong></td><td
-                  >{entry.agent_id}<span class="sub">{entry.scope}</span></td
+                  ><span title={`Agent ID: ${entry.agent_id}`}>{hostName(entry.agent_id, hosts)}</span><span
+                    class="sub">{entry.scope}</span
+                  ></td
                 >
                 <td
                   ><Status value={entry.status} /><span class="sub">{entry.message}</span>{#if entry.job_id}<a
@@ -118,7 +129,7 @@
         </table>
       </div>
     </section>
-  {/if}
+  {:else if !error}<p class="empty">Loading batch…</p>{/if}
 </section>
 
 <style>

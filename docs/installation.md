@@ -254,7 +254,7 @@ El self-update actualiza únicamente el Agent. Para actualizar el Server, usar s
 Reglas de identidad:
 
 - `DOCKPULSE_AGENT_ID` debe ser estable y único.
-- `DOCKPULSE_AGENT_NAME` debe ser único y reconocible en la UI.
+- `DOCKPULSE_AGENT_NAME` es el nombre visible del host en la UI. Elegir uno único que describa su función, por ejemplo `Media` o `Backups`. Para renombrar un Agent existente, cambiar solo el nombre en su archivo de entorno y recrear su servicio Compose para que vuelva a registrarse. Mantener el ID y el secreto actuales.
 - Cada Agent debe tener su propio `DOCKPULSE_AGENT_SECRET`.
 - El bootstrap token es compartido con el Server; el agent secret no.
 - `DOCKPULSE_AGENT_URL` debe ser alcanzable desde el LXC Server.

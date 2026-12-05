@@ -49,6 +49,13 @@ async function mockBatch(page: Page) {
   await page.route('**/api/v1/**', async (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (path.endsWith('/health')) return route.fulfill({ json: { status: 'ok', version: 'test' } });
+    if (path === '/api/v1/agents')
+      return route.fulfill({
+        json: [
+          { id: 'media', name: 'Media' },
+          { id: 'other-host', name: 'Backups' }
+        ]
+      });
     if (path === '/api/v1/containers') return route.fulfill({ json: containers });
     if (path === '/api/v1/batches' && route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
@@ -205,6 +212,7 @@ test('saved progress fits mobile and desktop', async ({ page }, testInfo) => {
   state.batch = savedBatch();
   await page.goto('/batches/batch_saved');
   await expect(page.getByRole('heading', { name: 'Batch progress' })).toBeVisible();
+  await expect(page.getByText('Backups', { exact: true })).toBeVisible();
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
