@@ -482,3 +482,78 @@ test('inventory remains available when host names cannot be loaded', async ({ pa
   await expect(page.getByRole('link', { name: agent.id })).toHaveAttribute('href', `/agents/${agent.id}`);
   await expect(page.getByRole('button', { name: 'Review all updates (1)' })).toBeEnabled();
 });
+
+test('mobile navigation stays readable and can reach every main screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  for (const name of ['Overview', 'Agents', 'Inventory', 'Activity', 'System']) {
+    const link = nav.getByRole('link', { name, exact: true });
+    await expect(link).toHaveCSS('font-size', '12px');
+    await link.click();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
+
+test('overview leads with image updates and links to a filtered inventory', async ({ page }) => {
+  await page.route('**/api/v1/containers', (route) =>
+    route.fulfill({
+      json: [container, { ...container, id: 'second', name: 'already-current', update_available: false }]
+    })
+  );
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Fleet signals' })).toBeVisible();
+  const headings = await page.getByRole('heading', { level: 2 }).allTextContents();
+  expect(headings.indexOf('Workloads with image updates')).toBeLessThan(headings.indexOf('Fleet signals'));
+  await page.getByRole('link', { name: 'View all updates' }).click();
+  await expect(page.getByRole('combobox', { name: 'Filter by status or policy' })).toHaveValue('updates');
+  await expect(page.getByRole('link', { name: container.name })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'already-current' })).toHaveCount(0);
+});
+
+test('activity shows recognizable targets and filters by outcomes and action', async ({ page }) => {
+  const jobs = [
+    {
+      id: 'job-1',
+      agent_id: agent.id,
+      container_id: container.id,
+      target_key: 'f'.repeat(64),
+      action: 'update',
+      status: 'failed'
+    },
+    {
+      id: 'job-2',
+      agent_id: agent.id,
+      target_key: `${agent.id}:self-update`,
+      action: 'self-update',
+      status: 'succeeded'
+    }
+  ].map((job) => ({ ...job, created_at: new Date().toISOString(), requested_by: 'operator' }));
+  await page.route('**/api/v1/jobs?*', (route) => route.fulfill({ json: jobs }));
+  await page.goto('/jobs');
+  const update = page.getByRole('link', { name: container.name });
+  const selfUpdate = page.getByRole('link', { name: agent.name });
+  await expect(update).toHaveAttribute('href', '/jobs/job-1');
+  await expect(selfUpdate).toHaveAttribute('href', '/jobs/job-2');
+  await page.getByRole('combobox', { name: 'Filter activity by status' }).selectOption('failed');
+  await expect(update).toBeVisible();
+  await expect(selfUpdate).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Filter activity by action' }).selectOption('self-update');
+  await expect(page.getByText('No jobs match these filters.')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Filter activity by status' }).selectOption('');
+  await page.getByRole('textbox', { name: 'Search activity' }).fill('job-2');
+  await expect(selfUpdate).toBeVisible();
+});
+
+test('agents can be filtered by attention and searched by internal ID', async ({ page }) => {
+  await page.route('**/api/v1/agents', (route) =>
+    route.fulfill({ json: [agent, { ...agent, id: 'lxc-5', name: 'Backups', read_only: true }] })
+  );
+  await page.goto('/agents');
+  await page.getByRole('combobox', { name: 'Filter agents' }).selectOption('attention');
+  await expect(page.getByRole('link', { name: 'Backups' })).toBeVisible();
+  await expect(page.getByRole('link', { name: agent.name })).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Search agents' }).fill('lxc-5');
+  await expect(page.getByRole('link', { name: 'Backups' })).toBeVisible();
+});

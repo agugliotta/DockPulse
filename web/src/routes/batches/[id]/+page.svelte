@@ -80,9 +80,9 @@
     <div>
       <span class="eyebrow">Saved execution</span>
       <h1>Batch progress</h1>
-      <p>This batch runs on the server. You can leave this page and return at any time.</p>
+      <p>Track each workload in this batch. You can leave this page while updates run.</p>
     </div>
-    <a class="btn" href="/jobs">Activity</a>
+    <a class="back-link" href="/jobs">← All activity</a>
   </header>
   {#if error}<div class="callout errorbox" role="alert">
       Could not refresh progress: {error}. The server continues independently.
@@ -129,7 +129,7 @@
         </table>
       </div>
     </section>
-  {/if}
+  {:else if !error}<p class="empty">Loading batch…</p>{/if}
 </section>
 
 <style>

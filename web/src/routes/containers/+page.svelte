@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { api, allowsSensitiveUpdates, type Agent, type Container } from '#lib/api.ts';
   import { agentLink, hostName, loadHostDirectory } from '#lib/hosts.ts';
@@ -35,6 +36,10 @@
       loading = false;
     }
   }
+  $effect(() => {
+    const value = page.url.searchParams.get('filter');
+    filter = value === 'updates' ? value : 'all';
+  });
   onMount(load);
   async function closeBatch() {
     batch = null;
@@ -127,7 +132,7 @@
     >
   </div>
   {#if error}<div class="callout errorbox">{error}</div>{/if}
-  <section class="panel">
+  <section class="panel" aria-busy={loading}>
     <div class="panel-head">
       <h2>Inventory</h2>
       <span>{shown.length} of {containers.length}</span>
@@ -160,7 +165,17 @@
                 ></td
               ><td><Status value={c.runtime_status} /></td><td><ImageStatus container={c} /></td>
               <td><PolicyStatus container={c} /></td></tr
-            >{:else}<tr><td colspan="6" class="empty">No containers match this view.</td></tr>{/each}</tbody
+            >{:else}<tr
+              ><td colspan="6" class="empty"
+                >{loading
+                  ? 'Loading inventory…'
+                  : error
+                    ? 'Inventory could not be loaded.'
+                    : containers.length
+                      ? 'No containers match these filters.'
+                      : 'No workloads reported yet.'}</td
+              ></tr
+            >{/each}</tbody
         >
       </table>
     </div>

@@ -53,12 +53,14 @@
   <a class="brand" href="/"
     ><span class="mark"><i></i></span><span>DockPulse<small>CONTROL PLANE</small></span></a
   >
-  <nav>
-    {#each links as link}<a
-        class:active={page.url.pathname === link[0] ||
-          (link[0] !== '/' && page.url.pathname.startsWith(link[0]))}
-        href={link[0]}><span>{link[1]}</span></a
-      >{/each}
+  <nav aria-label="Main navigation">
+    {#each links as [href, label] (href)}
+      {@const active =
+        page.url.pathname === href ||
+        (href !== '/' && page.url.pathname.startsWith(href + '/')) ||
+        (href === '/jobs' && page.url.pathname.startsWith('/batches/'))}
+      <a class:active aria-current={active ? 'page' : undefined} {href}>{label}</a>
+    {/each}
   </nav>
   <div class="sidebar-foot">
     <a

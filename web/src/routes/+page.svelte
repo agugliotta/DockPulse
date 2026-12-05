@@ -4,13 +4,13 @@
     api,
     jobActionDescription,
     jobActionLabel,
-    jobTarget,
     since,
     type Agent,
     type Container,
     type Job
   } from '#lib/api.ts';
   import { agentLink, hostName } from '#lib/hosts.ts';
+  import { jobDisplayName } from '#lib/job-display.ts';
   import ImageStatus from '#lib/ImageStatus.svelte';
   import PolicyStatus from '#lib/PolicyStatus.svelte';
   let agents = $state<Agent[]>([]);
@@ -18,6 +18,7 @@
   let jobs = $state<Job[]>([]);
   let loading = $state(true);
   let error = $state('');
+  let loaded = $state(false);
   async function load() {
     loading = true;
     error = '';
@@ -27,6 +28,7 @@
         api<Container[]>('/containers'),
         api<Job[]>('/jobs?limit=20')
       ]);
+      loaded = true;
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -38,6 +40,7 @@
     [...jobs].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   );
   const hosts = $derived(new Map(agents.map((agent) => [agent.id, agent])));
+  const workloads = $derived(new Map(containers.map((item) => [item.id, item])));
   const updates = $derived(containers.filter((c) => c.update_available && !c.ignored));
   const healthyAgents = $derived(agents.filter((a) => a.status === 'healthy'));
   const degradedAgents = $derived(agents.filter((a) => a.status === 'degraded'));
@@ -60,33 +63,74 @@
     <div>
       <span class="eyebrow">Fleet operations</span>
       <h1>System overview</h1>
-      <p>Image freshness and update posture across every Docker host.</p>
+      <p>See which workloads have updates and which Docker hosts need attention.</p>
     </div>
-    <div class="actions"><button class="btn" onclick={load}>↻ Refresh</button></div>
+    <div class="actions"><button class="btn" disabled={loading} onclick={load}>Refresh</button></div>
   </header>
-  {#if error}<div class="callout errorbox">{error}</div>{/if}
+  {#if error}<div class="callout errorbox" role="alert">
+      {error}{loaded ? ' Showing the last successful refresh.' : ''}
+    </div>{/if}
   <div class="grid stats">
     <div class="stat">
-      <span class="label">Agents online</span><strong>{online}<small> / {agents.length}</small></strong><small
-        >{agents.length - online} require attention</small
-      >
+      <span class="label">Healthy agents</span><strong
+        >{loaded ? online : '—'}{#if loaded}<small> / {agents.length}</small>{/if}</strong
+      ><small>{loaded ? `${agents.length - online} not healthy` : 'Agent health unavailable'}</small>
     </div>
     <div class="stat">
-      <span class="label">Workloads</span><strong>{containers.length}</strong><small
-        >Across {agents.length} registered agents</small
+      <span class="label">Workloads</span><strong>{loaded ? containers.length : '—'}</strong><small
+        >{loaded ? `Across ${agents.length} registered agents` : 'No inventory data yet'}</small
       >
     </div>
     <div class="stat attn">
-      <span class="label">Updates ready</span><strong>{updates.length}</strong><small
-        >{containers.filter((c) => c.ignored).length} excluded by policy</small
+      <span class="label">Image updates</span><strong>{loaded ? updates.length : '—'}</strong><small
+        >{loaded ? 'Excludes ignored workloads' : 'No image data yet'}</small
       >
     </div>
     <div class="stat">
-      <span class="label">Active jobs</span><strong>{active}</strong><small
-        >Persistent target locking enabled</small
+      <span class="label">Active jobs</span><strong>{loaded ? active : '—'}</strong><small
+        >{loaded ? (active ? 'Running or queued' : 'None running or queued') : 'Activity unavailable'}</small
       >
     </div>
   </div>
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Workloads with image updates</h2>
+        <span
+          >{updates.length > 8 ? `Showing 8 of ${updates.length}. ` : ''}Some updates may be blocked by
+          policy.</span
+        >
+      </div>
+      <a class="btn" href="/containers?filter=updates">View all updates</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Workload</th><th>Host</th><th>Image status</th><th>Update policy</th></tr></thead
+        ><tbody
+          >{#each updates.slice(0, 8) as c}<tr
+              ><td
+                ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
+                  class="sub">{c.image}</span
+                ></td
+              ><td
+                ><a href={agentLink(c.agent_id)} title={`Agent ID: ${c.agent_id}`}
+                  >{hostName(c.agent_id, hosts)}</a
+                >
+                {#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}</td
+              ><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td></tr
+            >{:else}<tr
+              ><td colspan="4" class="empty"
+                >{loading
+                  ? 'Checking inventory…'
+                  : error
+                    ? 'Could not load image updates.'
+                    : 'No image updates found in the last inventory.'}</td
+              ></tr
+            >{/each}</tbody
+        >
+      </table>
+    </div>
+  </section>
   <div class="grid analytics-grid">
     <section class="panel analytics-panel">
       <div class="panel-head">
@@ -193,35 +237,6 @@
       </div>
     </section>
   </div>
-  <section class="panel">
-    <div class="panel-head">
-      <div>
-        <h2>Workloads with image updates</h2>
-        <span>Updates may still be blocked by policy</span>
-      </div>
-      <a class="btn" href="/containers">View inventory</a>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Workload</th><th>Host</th><th>Image status</th><th>Update policy</th></tr></thead
-        ><tbody
-          >{#each updates.slice(0, 8) as c}<tr
-              ><td
-                ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
-                  class="sub">{c.image}</span
-                ></td
-              ><td
-                ><a href={agentLink(c.agent_id)} title={`Agent ID: ${c.agent_id}`}
-                  >{hostName(c.agent_id, hosts)}</a
-                >
-                {#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}</td
-              ><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td></tr
-            >{:else}<tr><td colspan="4" class="empty">No actionable image updates detected.</td></tr
-            >{/each}</tbody
-        >
-      </table>
-    </div>
-  </section>
   <section class="panel" style="margin-top:16px">
     <div class="panel-head">
       <div>
@@ -243,7 +258,11 @@
               <span class="activity-meta">{j.status}</span>
               <span class="activity-meta">{since(j.created_at)}</span>
             </div>
-            <a href={`/jobs/${j.id}`}><strong>{jobTarget(j)}</strong></a>
+            <a href={`/jobs/${encodeURIComponent(j.id)}`}
+              ><strong
+                >{jobDisplayName(j, workloads.get(j.container_id || ''), hostName(j.agent_id, hosts))}</strong
+              ></a
+            >
             <small>{jobActionDescription(j.action)} · requested by {j.requested_by}</small>
           </div>
         </li>{:else}<li><div class="empty">No activity yet.</div></li>{/each}

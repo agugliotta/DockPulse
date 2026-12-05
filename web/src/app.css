@@ -105,6 +105,26 @@ nav a {
   font-weight: 600;
   position: relative;
 }
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.skip-link {
+  position: fixed;
+  z-index: 50;
+  inset: 12px auto auto 12px;
+  padding: 8px 12px;
+  color: var(--bright);
+  background: var(--panel-2);
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
 nav a:hover {
   background: #102024;
   color: #c9d7d9;
@@ -403,6 +423,36 @@ nav a.active:before {
 }
 .split {
   grid-template-columns: minmax(0, 1.7fr) minmax(300px, 0.8fr);
+}
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.toolbar {
+  flex-wrap: wrap;
+}
+.text-link {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.back-link {
+  display: inline-block;
+  color: var(--cyan);
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.spaced-panel,
+.analytics-grid {
+  margin-top: 18px;
+}
+.page-head h1 {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
 }
 table {
   width: 100%;
@@ -997,6 +1047,11 @@ pre {
   nav a {
     padding: 8px;
   }
+  nav a.active:before {
+    inset: auto 8px 0;
+    height: 2px;
+    width: auto;
+  }
   .app {
     padding: 24px 18px;
   }
@@ -1013,11 +1068,20 @@ pre {
   }
 }
 @media (max-width: 560px) {
-  nav a span {
-    font-size: 0;
+  .sidebar {
+    padding: 12px 12px 8px;
+    gap: 8px;
   }
-  nav a span:before {
-    content: attr(data-short);
+  nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 0;
+    gap: 2px;
+  }
+  nav a {
+    min-height: 40px;
+    padding: 10px 2px;
+    text-align: center;
     font-size: 12px;
   }
   .page-head {
