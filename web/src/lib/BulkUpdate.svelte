@@ -1,10 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type Container, type UpdateBatch, type UpdatePreflight } from '#lib/api.ts';
+  import { api, type Agent, type Container, type UpdateBatch, type UpdatePreflight } from '#lib/api.ts';
+  import { hostName } from '#lib/hosts.ts';
   import Status from '#lib/Status.svelte';
 
-  let { targets, onclose }: { targets: Container[]; onclose: () => void } = $props();
+  let {
+    targets,
+    hosts,
+    onclose
+  }: { targets: Container[]; hosts: ReadonlyMap<string, Agent>; onclose: () => void } = $props();
   type Entry = {
     container: Container;
     scope: string;
@@ -119,12 +124,14 @@
     </p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Workload</th><th>Agent / scope</th><th>Result</th></tr></thead>
+        <thead><tr><th>Workload</th><th>Host / scope</th><th>Result</th></tr></thead>
         <tbody
           >{#each entries as entry}<tr>
               <td><strong>{entry.container.name}</strong><span class="sub">{entry.container.image}</span></td>
               <td
-                >{entry.container.agent_id}<span class="sub"
+                ><span title={`Agent ID: ${entry.container.agent_id}`}
+                  >{hostName(entry.container.agent_id, hosts)}</span
+                ><span class="sub"
                   >{entry.scope}{entry.container.compose_service
                     ? ` · ${entry.container.compose_service}`
                     : ''}</span

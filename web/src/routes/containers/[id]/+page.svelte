@@ -2,10 +2,20 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { api, parsePlan, since, type Container, type Job, type UpdatePreflight } from '#lib/api.ts';
+  import {
+    api,
+    parsePlan,
+    since,
+    type Agent,
+    type Container,
+    type Job,
+    type UpdatePreflight
+  } from '#lib/api.ts';
+  import { agentLink, hostName, loadHostDirectory } from '#lib/hosts.ts';
   import Status from '#lib/Status.svelte';
   import ImageStatus from '#lib/ImageStatus.svelte';
   import { allowsSensitiveUpdates } from '#lib/api.ts';
+  let hosts = $state<ReadonlyMap<string, Agent>>(new Map());
   let item = $state<Container | null>(null);
   let preflight = $state<UpdatePreflight | null>(null);
   let loading = $state(true);
@@ -140,7 +150,12 @@
       loading = false;
     }
   }
-  onMount(load);
+  onMount(() => {
+    void load();
+    void loadHostDirectory().then((directory) => {
+      hosts = directory;
+    });
+  });
 </script>
 
 {#if loading}<div class="loading"></div>{/if}
@@ -177,7 +192,7 @@
       <div class="stat">
         <span class="label">Source</span><strong
           >{item.management_kind === 'compose' ? 'Compose' : 'Container'}</strong
-        ><small>{item.compose_project || item.agent_id}</small>
+        ><small>{item.compose_project || 'Standalone'}</small>
       </div>
       <div class="stat">
         <span class="label">Policy</span><strong
@@ -205,8 +220,8 @@
         <dl class="detail-list">
           <dt>Image reference</dt>
           <dd class="mono">{item.image}</dd>
-          <dt>Agent</dt>
-          <dd><a href={`/agents/${item.agent_id}`}>{item.agent_id}</a></dd>
+          <dt>Docker host</dt>
+          <dd><a href={agentLink(item.agent_id)}>{hostName(item.agent_id, hosts)}</a></dd>
           <dt>Image comparison</dt>
           <dd>
             {#if !item.current_digest || !item.remote_digest}
@@ -230,6 +245,8 @@
             <dd><code>{item.current_digest || 'Unavailable'}</code></dd>
             <dt>Registry image fingerprint</dt>
             <dd><code>{item.remote_digest || 'Not evaluated'}</code></dd>
+            <dt>Agent ID</dt>
+            <dd><code>{item.agent_id}</code></dd>
             <dt>Container ID</dt>
             <dd><code>{item.docker_id}</code></dd>
           </dl>

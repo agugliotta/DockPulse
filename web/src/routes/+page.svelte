@@ -10,7 +10,8 @@
     type Container,
     type Job
   } from '#lib/api.ts';
-  import Status from '#lib/Status.svelte';
+  import { agentLink, hostName } from '#lib/hosts.ts';
+  import ImageStatus from '#lib/ImageStatus.svelte';
   import PolicyStatus from '#lib/PolicyStatus.svelte';
   let agents = $state<Agent[]>([]);
   let containers = $state<Container[]>([]);
@@ -36,6 +37,7 @@
   const orderedJobs = $derived(
     [...jobs].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   );
+  const hosts = $derived(new Map(agents.map((agent) => [agent.id, agent])));
   const updates = $derived(containers.filter((c) => c.update_available && !c.ignored));
   const healthyAgents = $derived(agents.filter((a) => a.status === 'healthy'));
   const degradedAgents = $derived(agents.filter((a) => a.status === 'degraded'));
@@ -194,28 +196,26 @@
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2>Workload update candidates</h2>
-        <span>Services with registry digest changes</span>
+        <h2>Workloads with image updates</h2>
+        <span>Updates may still be blocked by policy</span>
       </div>
       <a class="btn" href="/containers">View inventory</a>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Workload</th><th>Source</th><th>Digest</th><th>Policy</th></tr></thead><tbody
+        <thead><tr><th>Workload</th><th>Host</th><th>Image status</th><th>Update policy</th></tr></thead
+        ><tbody
           >{#each updates.slice(0, 8) as c}<tr
               ><td
                 ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
                   class="sub">{c.image}</span
                 ></td
               ><td
-                ><span class="mono"
-                  >{c.management_kind}{c.compose_project ? ` · ${c.compose_project}` : ''}</span
-                ></td
-              ><td
-                ><Status value="update-available" label="Update" /><span class="sub"
-                  >{c.detection_method}</span
-                ></td
-              ><td><PolicyStatus container={c} /></td></tr
+                ><a href={agentLink(c.agent_id)} title={`Agent ID: ${c.agent_id}`}
+                  >{hostName(c.agent_id, hosts)}</a
+                >
+                {#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}</td
+              ><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td></tr
             >{:else}<tr><td colspan="4" class="empty">No actionable image updates detected.</td></tr
             >{/each}</tbody
         >
