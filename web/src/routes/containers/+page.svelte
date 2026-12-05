@@ -78,8 +78,10 @@
         disabled={loading || batch !== null || !available.length}
         onclick={() => {
           batch = [...available];
-        }}>Review all updates ({available.length})</button
+        }}
       >
+        Review all updates ({available.length})
+      </button>
     </div>
   </header>
   <BatchList />
@@ -95,18 +97,20 @@
       <option value="">All hosts</option>
       {#each hostOptions as id (id)}
         {@const name = hostName(id, hosts)}
-        <option value={id}
-          >{name}{hostOptions.some((other) => other !== id && hostName(other, hosts) === name)
+        <option value={id}>
+          {name}{hostOptions.some((other) => other !== id && hostName(other, hosts) === name)
             ? ` (${id})`
-            : ''}</option
-        >
+            : ''}
+        </option>
       {/each}
     </select>
-    <select class="btn" aria-label="Filter by status or policy" bind:value={filter}
-      ><option value="all">All workloads</option><option value="updates">Updates available</option><option
-        value="protected">Protected</option
-      ><option value="ignored">Ignored</option></select
-    >
+    <select class="btn" aria-label="Filter by status or policy" bind:value={filter}>
+      <option value="all">All workloads</option><option value="updates">Updates available</option><option
+        value="protected"
+      >
+        Protected
+      </option><option value="ignored">Ignored</option>
+    </select>
   </div>
   <div class="actions" style="margin-bottom: 16px">
     <button
@@ -114,22 +118,28 @@
       disabled={loading || batch !== null || !shown.some((c) => c.update_available)}
       onclick={() => {
         selected = shown.filter((c) => c.update_available).map((c) => c.id);
-      }}>Select updates in view</button
+      }}
     >
+      Select updates in view
+    </button>
     <button
       class="btn"
       disabled={loading || batch !== null || !selected.length}
       onclick={() => {
         selected = [];
-      }}>Clear selection</button
+      }}
     >
+      Clear selection
+    </button>
     <button
       class="btn primary"
       disabled={loading || batch !== null || !selected.length}
       onclick={() => {
         batch = containers.filter((c) => selected.includes(c.id));
-      }}>Review selected ({selected.length})</button
+      }}
     >
+      Review selected ({selected.length})
+    </button>
   </div>
   {#if error}<div class="callout errorbox">{error}</div>{/if}
   <section class="panel" aria-busy={loading}>
@@ -139,44 +149,46 @@
     </div>
     <div class="table-wrap">
       <table>
-        <thead
-          ><tr
-            ><th>Select</th><th>Workload</th><th>Host</th><th>Runtime</th><th>Image status</th><th
-              >Update policy</th
-            ></tr
-          ></thead
-        ><tbody
-          >{#each shown as c (c.id)}<tr
-              ><td
-                ><input
+        <thead>
+          <tr>
+            <th>Select</th><th>Workload</th><th>Host</th><th>Runtime</th><th>Image status</th><th>
+              Update policy
+            </th>
+          </tr>
+        </thead><tbody>
+          {#each shown as c (c.id)}<tr>
+              <td>
+                <input
                   type="checkbox"
                   aria-label={`Select ${c.name}`}
                   value={c.id}
                   bind:group={selected}
                   disabled={loading || !c.update_available || batch !== null}
-                /></td
-              ><td
-                ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
-                  class="sub workload-image">{c.image}</span
-                >{#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}</td
-              ><td
-                ><a href={agentLink(c.agent_id)} class="host-name" title={`Agent ID: ${c.agent_id}`}
-                  >{hostName(c.agent_id, hosts)}</a
-                ></td
-              ><td><Status value={c.runtime_status} /></td><td><ImageStatus container={c} /></td>
-              <td><PolicyStatus container={c} /></td></tr
-            >{:else}<tr
-              ><td colspan="6" class="empty"
-                >{loading
+                />
+              </td><td>
+                <a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
+                  class="sub workload-image"
+                >
+                  {c.image}
+                </span>{#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}
+              </td><td>
+                <a href={agentLink(c.agent_id)} class="host-name" title={`Agent ID: ${c.agent_id}`}>
+                  {hostName(c.agent_id, hosts)}
+                </a>
+              </td><td><Status value={c.runtime_status} /></td><td><ImageStatus container={c} /></td>
+              <td><PolicyStatus container={c} /></td>
+            </tr>{:else}<tr>
+              <td colspan="6" class="empty">
+                {loading
                   ? 'Loading inventory…'
                   : error
                     ? 'Inventory could not be loaded.'
                     : containers.length
                       ? 'No containers match these filters.'
-                      : 'No workloads reported yet.'}</td
-              ></tr
-            >{/each}</tbody
-        >
+                      : 'No workloads reported yet.'}
+              </td>
+            </tr>{/each}
+        </tbody>
       </table>
     </div>
   </section>

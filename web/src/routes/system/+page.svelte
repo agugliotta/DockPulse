@@ -81,8 +81,10 @@
                 <a
                   href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.release.tag || system.release.version}`}
                   target="_blank"
-                  rel="noreferrer">Release notes</a
+                  rel="noreferrer"
                 >
+                  Release notes
+                </a>
                 · checked {since(system.release.checked_at)} · cached up to 5 min
               {:else}Release check unavailable{/if}
             </small>
@@ -109,14 +111,16 @@
         <div class="release-values">
           <div class="stat">
             <span class="label">Latest agent release</span><strong>{agentLatest || 'Unknown'}</strong>
-            {#if system.agent_release?.tag}<small
-                ><a
+            {#if system.agent_release?.tag}<small>
+                <a
                   class="text-link"
                   href={`https://github.com/agugliotta/DockPulse/releases/tag/${system.agent_release.tag}`}
                   target="_blank"
-                  rel="noreferrer">Agent release notes</a
-                ></small
-              >{/if}
+                  rel="noreferrer"
+                >
+                  Agent release notes
+                </a>
+              </small>{/if}
           </div>
           <div class="stat">
             <span class="label">Agent update target</span><strong>{updateTarget || 'Unknown'}</strong>
@@ -140,23 +144,23 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead
-            ><tr
-              ><th>Host</th><th>Version</th><th>Server compatibility</th><th>Health & access</th><th
-                >Action</th
-              ></tr
-            ></thead
-          >
+          <thead>
+            <tr>
+              <th>Host</th><th>Version</th><th>Server compatibility</th><th>Health & access</th><th>
+                Action
+              </th>
+            </tr>
+          </thead>
           <tbody>
             {#each system.agents as agent (agent.id)}
               {@const targetComparison = compareVersions(agent.version, updateTarget)}
               {@const agentReleaseStatus = releaseStatus(agent.version, agentLatest)}
               <tr>
-                <td
-                  ><a class="name" href={agentLink(agent.id)} title={`Agent ID: ${agent.id}`}
-                    >{agent.name || agent.id}</a
-                  ></td
-                >
+                <td>
+                  <a class="name" href={agentLink(agent.id)} title={`Agent ID: ${agent.id}`}>
+                    {agent.name || agent.id}
+                  </a>
+                </td>
                 <td>
                   <span class="version-token">{agent.version || 'Unknown'}</span>
                   <div class="release-status">
@@ -168,15 +172,15 @@
                 </td>
                 <td>
                   <strong>{agent.compatibility?.status || 'unknown'}</strong>
-                  <span class="sub"
-                    >{agent.compatibility?.reason || 'Compatibility has not been verified.'}</span
-                  >
+                  <span class="sub">
+                    {agent.compatibility?.reason || 'Compatibility has not been verified.'}
+                  </span>
                 </td>
-                <td
-                  ><Status value={agent.status} /><span class="sub"
-                    >{agent.read_only ? 'Read only' : 'Writable'} · {since(agent.last_heartbeat)}</span
-                  ></td
-                >
+                <td>
+                  <Status value={agent.status} /><span class="sub">
+                    {agent.read_only ? 'Read only' : 'Writable'} · {since(agent.last_heartbeat)}
+                  </span>
+                </td>
                 <td>
                   <button
                     class="btn primary"
@@ -187,7 +191,8 @@
                       targetComparison === 0 ||
                       (targetComparison !== null && targetComparison > 0)}
                     onclick={() => selfUpdate(agent.id)}
-                    >{busyAgent === agent.id
+                  >
+                    {busyAgent === agent.id
                       ? 'Starting...'
                       : targetComparison === 0
                         ? 'At target version'
@@ -195,8 +200,8 @@
                           ? 'Target is older'
                           : updateTarget
                             ? `Update to ${updateTarget}`
-                            : 'Version unverified'}</button
-                  >
+                            : 'Version unverified'}
+                  </button>
                   {#if agent.status === 'offline'}<span class="sub">Agent offline</span>
                   {:else if agent.read_only}<span class="sub">Read-only mode blocks updates</span>{/if}
                 </td>

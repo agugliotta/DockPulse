@@ -38,21 +38,21 @@
     <div class="table-wrap">
       <table>
         <thead><tr><th>Batch</th><th>Status</th><th>Progress</th></tr></thead>
-        <tbody
-          >{#each batches as batch}<tr>
-              <td
-                ><a class="name" href={`/batches/${batch.id}`}
-                  >View batch · {batch.entries.length} workloads</a
-                ><span class="sub">{since(batch.created_at)} · {batch.requested_by}</span></td
-              >
-              <td
-                ><Status value={batch.status} />{#if batch.stop_requested}<span class="sub"
-                    >Stop requested</span
-                  >{/if}</td
-              >
+        <tbody>
+          {#each batches as batch}<tr>
+              <td>
+                <a class="name" href={`/batches/${batch.id}`}>
+                  View batch · {batch.entries.length} workloads
+                </a><span class="sub">{since(batch.created_at)} · {batch.requested_by}</span>
+              </td>
+              <td>
+                <Status value={batch.status} />{#if batch.stop_requested}<span class="sub">
+                    Stop requested
+                  </span>{/if}
+              </td>
               <td>{batchCounts(batch)}</td>
-            </tr>{/each}</tbody
-        >
+            </tr>{/each}
+        </tbody>
       </table>
     </div>
   </section>

@@ -103,11 +103,11 @@
   <div class="panel-head">
     <div>
       <h2>Review updates</h2>
-      <span
-        >{reviewing
+      <span>
+        {reviewing
           ? 'Checking policies and agent availability…'
-          : `${ready.length} updates ready · ${entries.length - ready.length} excluded`}</span
-      >
+          : `${ready.length} updates ready · ${entries.length - ready.length} excluded`}
+      </span>
     </div>
     <button class="btn" disabled={submitting} onclick={onclose}>Cancel</button>
   </div>
@@ -125,27 +125,27 @@
     <div class="table-wrap">
       <table>
         <thead><tr><th>Workload</th><th>Host / scope</th><th>Result</th></tr></thead>
-        <tbody
-          >{#each entries as entry}<tr>
+        <tbody>
+          {#each entries as entry}<tr>
               <td><strong>{entry.container.name}</strong><span class="sub">{entry.container.image}</span></td>
-              <td
-                ><span title={`Agent ID: ${entry.container.agent_id}`}
-                  >{hostName(entry.container.agent_id, hosts)}</span
-                ><span class="sub"
-                  >{entry.scope}{entry.container.compose_service
+              <td>
+                <span title={`Agent ID: ${entry.container.agent_id}`}>
+                  {hostName(entry.container.agent_id, hosts)}
+                </span><span class="sub">
+                  {entry.scope}{entry.container.compose_service
                     ? ` · ${entry.container.compose_service}`
-                    : ''}</span
-                ></td
-              >
+                    : ''}
+                </span>
+              </td>
               <td><Status value={entry.status} /><span class="sub">{entry.message}</span></td>
-            </tr>{/each}</tbody
-        >
+            </tr>{/each}
+        </tbody>
       </table>
     </div>
     {#if error}<div class="callout errorbox" role="alert">{error}</div>{/if}
-    <button class="btn primary" disabled={reviewing || submitting || !ready.length} onclick={run}
-      >{submitting ? 'Saving batch…' : `Confirm ${ready.length} updates`}</button
-    >
+    <button class="btn primary" disabled={reviewing || submitting || !ready.length} onclick={run}>
+      {submitting ? 'Saving batch…' : `Confirm ${ready.length} updates`}
+    </button>
   </div>
 </section>
 

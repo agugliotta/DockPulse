@@ -49,30 +49,34 @@
         <Status value={agent.status} /><button
           class="btn primary"
           disabled={loading || agent.status === 'offline'}
-          onclick={refresh}>{loading ? 'Refreshing…' : 'Refresh inventory'}</button
+          onclick={refresh}
         >
+          {loading ? 'Refreshing…' : 'Refresh inventory'}
+        </button>
       </div>
     </header>
     <div class="grid stats">
       <div class="stat">
-        <span class="label">Workloads</span><strong>{containers.length}</strong><small
-          >{containers.filter((c) => c.runtime_status === 'running').length} currently running</small
-        >
+        <span class="label">Workloads</span><strong>{containers.length}</strong><small>
+          {containers.filter((c) => c.runtime_status === 'running').length} currently running
+        </small>
       </div>
       <div class="stat attn">
-        <span class="label">Updates</span><strong
-          >{containers.filter((c) => c.update_available).length}</strong
-        ><small>Images that differ from the registry</small>
+        <span class="label">Updates</span><strong>
+          {containers.filter((c) => c.update_available).length}
+        </strong><small>Images that differ from the registry</small>
       </div>
       <div class="stat">
-        <span class="label">Heartbeat</span><strong style="font-size:20px"
-          >{since(agent.last_heartbeat)}</strong
-        ><small>{agent.status}</small>
+        <span class="label">Heartbeat</span><strong style="font-size:20px">
+          {since(agent.last_heartbeat)}
+        </strong><small>{agent.status}</small>
       </div>
       <div class="stat">
-        <span class="label">Execution</span><strong style="font-size:20px"
-          >{agent.read_only ? 'Read only' : 'Enabled'}</strong
-        ><small>{agent.read_only ? 'Updates blocked on this host' : 'This host accepts updates'}</small>
+        <span class="label">Execution</span><strong style="font-size:20px">
+          {agent.read_only ? 'Read only' : 'Enabled'}
+        </strong><small>
+          {agent.read_only ? 'Updates blocked on this host' : 'This host accepts updates'}
+        </small>
       </div>
     </div>
     <section class="panel">
@@ -82,25 +86,29 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead
-            ><tr
-              ><th>Container</th><th>Runtime</th><th>Deployment</th><th>Image status</th><th>Update policy</th
-              ></tr
-            ></thead
-          ><tbody
-            >{#each containers as c (c.id)}<tr
-                ><td
-                  ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
-                    class="sub">{c.image}</span
-                  ></td
-                ><td><Status value={c.runtime_status} /></td><td
-                  >{c.management_kind === 'compose' ? 'Compose' : 'Standalone'}{#if c.compose_project}<span
-                      class="sub">{c.compose_project}</span
-                    >{/if}</td
-                ><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td></tr
-              >{:else}<tr><td colspan="5" class="empty">This agent has not reported any workloads.</td></tr
-              >{/each}</tbody
-          >
+          <thead>
+            <tr>
+              <th>Container</th><th>Runtime</th><th>Deployment</th><th>Image status</th><th>Update policy</th>
+            </tr>
+          </thead><tbody>
+            {#each containers as c (c.id)}<tr>
+                <td>
+                  <a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
+                    class="sub"
+                  >
+                    {c.image}
+                  </span>
+                </td><td><Status value={c.runtime_status} /></td><td>
+                  {c.management_kind === 'compose' ? 'Compose' : 'Standalone'}{#if c.compose_project}<span
+                      class="sub"
+                    >
+                      {c.compose_project}
+                    </span>{/if}
+                </td><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td>
+              </tr>{:else}<tr>
+                <td colspan="5" class="empty">This agent has not reported any workloads.</td>
+              </tr>{/each}
+          </tbody>
         </table>
       </div>
     </section>

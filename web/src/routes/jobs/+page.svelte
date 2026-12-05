@@ -100,31 +100,31 @@
         <tbody>
           {#each shown as { job, host, name } (job.id)}
             <tr>
-              <td
-                ><a class="name" href={`/jobs/${encodeURIComponent(job.id)}`} title={job.id}>{name}</a>
+              <td>
+                <a class="name" href={`/jobs/${encodeURIComponent(job.id)}`} title={job.id}>{name}</a>
                 {#if host && host !== name}<span class="sub">{host}</span>{/if}
               </td>
               <td>{jobActionLabel(job.action)}</td>
               <td><Status value={job.status} /></td>
-              <td
-                ><time datetime={job.created_at} title={new Date(job.created_at).toLocaleString()}
-                  >{since(job.created_at)}</time
-                >
+              <td>
+                <time datetime={job.created_at} title={new Date(job.created_at).toLocaleString()}>
+                  {since(job.created_at)}
+                </time>
                 {#if job.requested_by}<span class="sub">by {job.requested_by}</span>{/if}
               </td>
             </tr>
           {:else}
-            <tr
-              ><td colspan="4" class="empty"
-                >{loading
+            <tr>
+              <td colspan="4" class="empty">
+                {loading
                   ? 'Loading activity…'
                   : error
                     ? 'Activity unavailable.'
                     : jobs.length
                       ? 'No jobs match these filters.'
-                      : 'No operations recorded yet.'}</td
-              ></tr
-            >
+                      : 'No operations recorded yet.'}
+              </td>
+            </tr>
           {/each}
         </tbody>
       </table>

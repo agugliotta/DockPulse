@@ -95,11 +95,16 @@
           class="btn"
           disabled={stopping || batch.stop_requested}
           onclick={stop}
-          >{batch.stop_requested ? 'Stopping after current update…' : 'Stop after current update'}</button
         >
-      {:else if failed.length}<button class="btn" disabled={retrying || retry !== null} onclick={reviewFailed}
-          >Review failed updates ({failed.length})</button
-        >{/if}
+          {batch.stop_requested ? 'Stopping after current update…' : 'Stop after current update'}
+        </button>
+      {:else if failed.length}<button
+          class="btn"
+          disabled={retrying || retry !== null}
+          onclick={reviewFailed}
+        >
+          Review failed updates ({failed.length})
+        </button>{/if}
     </div>
     {#if retry}<BulkUpdate
         targets={retry}
@@ -112,20 +117,24 @@
       <div class="table-wrap">
         <table>
           <thead><tr><th>Workload</th><th>Host / scope</th><th>Result</th></tr></thead>
-          <tbody
-            >{#each batch.entries as entry}<tr>
-                <td><strong>{entry.name}</strong></td><td
-                  ><span title={`Agent ID: ${entry.agent_id}`}>{hostName(entry.agent_id, hosts)}</span><span
-                    class="sub">{entry.scope}</span
-                  ></td
-                >
-                <td
-                  ><Status value={entry.status} /><span class="sub">{entry.message}</span>{#if entry.job_id}<a
-                      href={`/jobs/${entry.job_id}`}>View job</a
-                    >{/if}</td
-                >
-              </tr>{/each}</tbody
-          >
+          <tbody>
+            {#each batch.entries as entry}<tr>
+                <td><strong>{entry.name}</strong></td><td>
+                  <span title={`Agent ID: ${entry.agent_id}`}>{hostName(entry.agent_id, hosts)}</span><span
+                    class="sub"
+                  >
+                    {entry.scope}
+                  </span>
+                </td>
+                <td>
+                  <Status value={entry.status} /><span class="sub">{entry.message}</span>{#if entry.job_id}<a
+                      href={`/jobs/${entry.job_id}`}
+                    >
+                      View job
+                    </a>{/if}
+                </td>
+              </tr>{/each}
+          </tbody>
         </table>
       </div>
     </section>

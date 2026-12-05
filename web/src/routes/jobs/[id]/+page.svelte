@@ -71,8 +71,9 @@
 
 <section class="page">
   {#if job?.correlation_id?.startsWith('batch_')}
-    <a class="back-link" href={`/batches/${encodeURIComponent(job.correlation_id)}`}>Back to batch progress</a
-    >
+    <a class="back-link" href={`/batches/${encodeURIComponent(job.correlation_id)}`}>
+      Back to batch progress
+    </a>
   {:else}
     <a class="back-link" href="/jobs">← All activity</a>
   {/if}
@@ -126,20 +127,21 @@
       <div class="panel-head">
         <div>
           <h2>Execution log</h2>
-          <span
-            >{job.action === 'dry-run'
+          <span>
+            {job.action === 'dry-run'
               ? 'Preview result'
               : active
                 ? 'New events appear automatically'
-                : 'Recorded agent events'}</span
-          >
+                : 'Recorded agent events'}
+          </span>
         </div>
         <span>{events.length} events</span>
       </div>
       <div class="log">
         {#each events as e}<div class="log-row">
-            <span>{new Date(e.created_at).toLocaleTimeString()}</span><span class={e.level}>{e.level}</span
-            ><span>{e.message}</span>
+            <span>{new Date(e.created_at).toLocaleTimeString()}</span><span class={e.level}>
+              {e.level}
+            </span><span>{e.message}</span>
           </div>{:else}<div>
             {job.action === 'dry-run'
               ? 'Preview completed. Live execution logs only appear when you run Update now.'

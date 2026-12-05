@@ -50,9 +50,9 @@
 </script>
 
 <aside class="sidebar">
-  <a class="brand" href="/"
-    ><span class="mark"><i></i></span><span>DockPulse<small>CONTROL PLANE</small></span></a
-  >
+  <a class="brand" href="/">
+    <span class="mark"><i></i></span><span>DockPulse<small>CONTROL PLANE</small></span>
+  </a>
   <nav aria-label="Main navigation">
     {#each links as [href, label] (href)}
       {@const active =
@@ -72,12 +72,11 @@
       title="Connection checked every 30 seconds. Open System for release details."
     >
       <i></i>
-      <span aria-live="polite"
-        >{connection}<small
-          >{version ||
-            (connection === 'Checking control' ? 'Checking version...' : 'Version unavailable')}</small
-        ></span
-      >
+      <span aria-live="polite">
+        {connection}<small>
+          {version || (connection === 'Checking control' ? 'Checking version...' : 'Version unavailable')}
+        </small>
+      </span>
     </a>
     <a
       href="https://github.com/agugliotta/DockPulse"

@@ -72,62 +72,64 @@
     </div>{/if}
   <div class="grid stats">
     <div class="stat">
-      <span class="label">Healthy agents</span><strong
-        >{loaded ? online : '—'}{#if loaded}<small> / {agents.length}</small>{/if}</strong
-      ><small>{loaded ? `${agents.length - online} not healthy` : 'Agent health unavailable'}</small>
+      <span class="label">Healthy agents</span><strong>
+        {loaded ? online : '—'}{#if loaded}<small> / {agents.length}</small>{/if}
+      </strong><small>{loaded ? `${agents.length - online} not healthy` : 'Agent health unavailable'}</small>
     </div>
     <div class="stat">
-      <span class="label">Workloads</span><strong>{loaded ? containers.length : '—'}</strong><small
-        >{loaded ? `Across ${agents.length} registered agents` : 'No inventory data yet'}</small
-      >
+      <span class="label">Workloads</span><strong>{loaded ? containers.length : '—'}</strong><small>
+        {loaded ? `Across ${agents.length} registered agents` : 'No inventory data yet'}
+      </small>
     </div>
     <div class="stat attn">
-      <span class="label">Image updates</span><strong>{loaded ? updates.length : '—'}</strong><small
-        >{loaded ? 'Excludes ignored workloads' : 'No image data yet'}</small
-      >
+      <span class="label">Image updates</span><strong>{loaded ? updates.length : '—'}</strong><small>
+        {loaded ? 'Excludes ignored workloads' : 'No image data yet'}
+      </small>
     </div>
     <div class="stat">
-      <span class="label">Active jobs</span><strong>{loaded ? active : '—'}</strong><small
-        >{loaded ? (active ? 'Running or queued' : 'None running or queued') : 'Activity unavailable'}</small
-      >
+      <span class="label">Active jobs</span><strong>{loaded ? active : '—'}</strong><small>
+        {loaded ? (active ? 'Running or queued' : 'None running or queued') : 'Activity unavailable'}
+      </small>
     </div>
   </div>
   <section class="panel">
     <div class="panel-head">
       <div>
         <h2>Workloads with image updates</h2>
-        <span
-          >{updates.length > 8 ? `Showing 8 of ${updates.length}. ` : ''}Some updates may be blocked by
-          policy.</span
-        >
+        <span>
+          {updates.length > 8 ? `Showing 8 of ${updates.length}. ` : ''}Some updates may be blocked by policy.
+        </span>
       </div>
       <a class="btn" href="/containers?filter=updates">View all updates</a>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Workload</th><th>Host</th><th>Image status</th><th>Update policy</th></tr></thead
-        ><tbody
-          >{#each updates.slice(0, 8) as c}<tr
-              ><td
-                ><a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
-                  class="sub">{c.image}</span
-                ></td
-              ><td
-                ><a href={agentLink(c.agent_id)} title={`Agent ID: ${c.agent_id}`}
-                  >{hostName(c.agent_id, hosts)}</a
+        <thead>
+          <tr><th>Workload</th><th>Host</th><th>Image status</th><th>Update policy</th></tr>
+        </thead><tbody>
+          {#each updates.slice(0, 8) as c}<tr>
+              <td>
+                <a class="name" href={`/containers/${encodeURIComponent(c.id)}`}>{c.name}</a><span
+                  class="sub"
                 >
-                {#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}</td
-              ><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td></tr
-            >{:else}<tr
-              ><td colspan="4" class="empty"
-                >{loading
+                  {c.image}
+                </span>
+              </td><td>
+                <a href={agentLink(c.agent_id)} title={`Agent ID: ${c.agent_id}`}>
+                  {hostName(c.agent_id, hosts)}
+                </a>
+                {#if c.compose_project}<span class="sub">Stack: {c.compose_project}</span>{/if}
+              </td><td><ImageStatus container={c} /></td><td><PolicyStatus container={c} /></td>
+            </tr>{:else}<tr>
+              <td colspan="4" class="empty">
+                {loading
                   ? 'Checking inventory…'
                   : error
                     ? 'Could not load image updates.'
-                    : 'No image updates found in the last inventory.'}</td
-              ></tr
-            >{/each}</tbody
-        >
+                    : 'No image updates found in the last inventory.'}
+              </td>
+            </tr>{/each}
+        </tbody>
       </table>
     </div>
   </section>
@@ -258,11 +260,11 @@
               <span class="activity-meta">{j.status}</span>
               <span class="activity-meta">{since(j.created_at)}</span>
             </div>
-            <a href={`/jobs/${encodeURIComponent(j.id)}`}
-              ><strong
-                >{jobDisplayName(j, workloads.get(j.container_id || ''), hostName(j.agent_id, hosts))}</strong
-              ></a
-            >
+            <a href={`/jobs/${encodeURIComponent(j.id)}`}>
+              <strong>
+                {jobDisplayName(j, workloads.get(j.container_id || ''), hostName(j.agent_id, hosts))}
+              </strong>
+            </a>
             <small>{jobActionDescription(j.action)} · requested by {j.requested_by}</small>
           </div>
         </li>{:else}<li><div class="empty">No activity yet.</div></li>{/each}

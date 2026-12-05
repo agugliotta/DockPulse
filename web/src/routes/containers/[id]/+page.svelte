@@ -165,9 +165,9 @@
   <a class="back-link" href="/containers">← Inventory</a>
   {#if item}<header class="page-head">
       <div>
-        <span class="eyebrow"
-          >{item.management_kind === 'compose' ? 'Compose service' : 'Standalone workload'}</span
-        >
+        <span class="eyebrow">
+          {item.management_kind === 'compose' ? 'Compose service' : 'Standalone workload'}
+        </span>
         <h1>{item.name}</h1>
         <p>{item.image} · synced {since(item.last_sync)}</p>
       </div>
@@ -182,25 +182,25 @@
       </div>{/if}
     <div class="grid stats workload-stats">
       <div class="stat">
-        <span class="label">Source</span><strong
-          >{item.management_kind === 'compose' ? 'Compose' : 'Container'}</strong
-        ><small>{item.compose_project || 'Standalone'}</small>
+        <span class="label">Source</span><strong>
+          {item.management_kind === 'compose' ? 'Compose' : 'Container'}
+        </strong><small>{item.compose_project || 'Standalone'}</small>
       </div>
       <div class="stat">
-        <span class="label">Policy</span><strong
-          >{policyBlocked ? 'Blocked' : item.manageable ? 'Managed' : 'Review'}</strong
-        ><small
-          >{policyBlocked
+        <span class="label">Policy</span><strong>
+          {policyBlocked ? 'Blocked' : item.manageable ? 'Managed' : 'Review'}
+        </strong><small>
+          {policyBlocked
             ? 'Updates blocked · review Management policy'
             : item.manageable
               ? 'Eligible for preview'
-              : 'Review workload contract'}</small
-        >
+              : 'Review workload contract'}
+        </small>
       </div>
       <div class="stat">
-        <span class="label">Runtime</span><strong>{item.runtime_status}</strong><small
-          >Synced {since(item.last_sync)}</small
-        >
+        <span class="label">Runtime</span><strong>{item.runtime_status}</strong><small>
+          Synced {since(item.last_sync)}
+        </small>
       </div>
     </div>
     <section class="panel readiness-panel" style="margin-top:16px">
@@ -236,9 +236,9 @@
               value={scope}
               onchange={(e) => changeScope(e.currentTarget.value)}
               aria-label="Update scope"
-              ><option value="service">This service</option><option value="stack">Entire stack</option
-              ></select
-            >{/if}<button
+            >
+              <option value="service">This service</option><option value="stack">Entire stack</option>
+            </select>{/if}<button
             class="btn"
             disabled={loading || !preflight?.can_dry_run}
             title={!preflight?.can_dry_run
@@ -253,17 +253,18 @@
           <details class="menu">
             <summary class="btn">More actions</summary>
             <div class="menu-panel">
-              <button class="btn" onclick={() => flag(item?.ignored ? 'unignore' : 'ignore')}
-                >{item.ignored ? 'Unignore' : 'Ignore'}</button
-              >
-              <button class="btn" onclick={() => flag(item?.protected ? 'unprotect' : 'protect')}
-                >{item.protected ? 'Unprotect' : 'Protect'}</button
-              >
+              <button class="btn" onclick={() => flag(item?.ignored ? 'unignore' : 'ignore')}>
+                {item.ignored ? 'Unignore' : 'Ignore'}
+              </button>
+              <button class="btn" onclick={() => flag(item?.protected ? 'unprotect' : 'protect')}>
+                {item.protected ? 'Unprotect' : 'Protect'}
+              </button>
               {#if item.management_kind === 'compose'}<button
                   class="btn"
                   onclick={() => flagStack(item?.ignored ? 'unignore' : 'ignore')}
-                  >{item.ignored ? 'Unignore stack' : 'Ignore stack'}</button
-                >{/if}
+                >
+                  {item.ignored ? 'Unignore stack' : 'Ignore stack'}
+                </button>{/if}
             </div>
           </details>
         </div>
