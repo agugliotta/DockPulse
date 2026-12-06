@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -243,7 +244,11 @@ func (u Updater) composePlan(ctx context.Context, in inspectContainer, scope str
 
 // Compose's deployed hash catches lost interpolation inputs and other config drift.
 func (u Updater) validateComposeContract(ctx context.Context, in inspectContainer, services []string) error {
-	deployed := map[string]string{in.Config.Labels["com.docker.compose.service"]: in.Config.Labels["com.docker.compose.config-hash"]}
+	type deployment struct{ hash, version string }
+	fromLabels := func(labels map[string]string) deployment {
+		return deployment{labels["com.docker.compose.config-hash"], composeVersion(labels["com.docker.compose.version"])}
+	}
+	deployed := map[string]deployment{in.Config.Labels["com.docker.compose.service"]: fromLabels(in.Config.Labels)}
 	if len(services) > 1 {
 		ids, err := u.Docker.Run(ctx, "ps", "-aq", "--filter", "label=com.docker.compose.project="+in.Config.Labels["com.docker.compose.project"])
 		if err != nil {
@@ -259,16 +264,23 @@ func (u Updater) validateComposeContract(ctx context.Context, in inspectContaine
 				return err
 			}
 			for _, member := range members {
-				name, hash := member.Config.Labels["com.docker.compose.service"], member.Config.Labels["com.docker.compose.config-hash"]
-				if previous, exists := deployed[name]; exists && previous != hash {
-					return fmt.Errorf("Compose replicas have different deployed configurations for %s", name)
+				name := member.Config.Labels["com.docker.compose.service"]
+				current := fromLabels(member.Config.Labels)
+				if previous, exists := deployed[name]; exists {
+					if previous.hash != current.hash {
+						return fmt.Errorf("Compose replicas have different deployed configurations for %s", name)
+					}
+					if previous.version != current.version {
+						current.version = "" // No single deployed version for this service.
+					}
 				}
-				deployed[name] = hash
+				deployed[name] = current
 			}
 		}
 	}
 	for _, service := range services {
-		if deployed[service] == "" {
+		previous := deployed[service]
+		if previous.hash == "" {
 			return fmt.Errorf("deployed Compose config hash unavailable for %s; cannot verify interpolation context", service)
 		}
 		raw, err := u.Docker.Run(ctx, append(composeArgs(in), "--profile", "*", "config", "--hash", service)...)
@@ -276,11 +288,27 @@ func (u Updater) validateComposeContract(ctx context.Context, in inspectContaine
 			return fmt.Errorf("verify Compose configuration: %w", err)
 		}
 		fields := strings.Fields(string(raw))
-		if len(fields) != 2 || fields[0] != service || fields[1] != deployed[service] {
+		if len(fields) != 2 || fields[0] != service || fields[1] != previous.hash {
+			if len(fields) == 2 && fields[0] == service && previous.version != "" {
+				rawVersion, err := u.Docker.Run(ctx, "compose", "version", "--short")
+				if current := composeVersion(string(rawVersion)); err == nil && current != "" && current != previous.version {
+					return fmt.Errorf("Compose configuration differs from deployed service %s (deployed with Compose %s; agent uses Compose %s); different versions can compute different hashes, and configuration drift cannot be ruled out. Review the original configuration and environment, then reconcile the service with the agent's Compose version before retrying", service, previous.version, current)
+				}
+			}
 			return fmt.Errorf("Compose configuration differs from deployed service %s; restore its original environment and config before updating", service)
 		}
 	}
 	return nil
+}
+
+// Version strings are used only for diagnostics, never to accept a hash mismatch.
+var composeVersionPattern = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)(?:\+[0-9A-Za-z.-]+)?$`)
+
+func composeVersion(raw string) string {
+	if parts := composeVersionPattern.FindStringSubmatch(strings.TrimSpace(raw)); parts != nil {
+		return parts[1]
+	}
+	return ""
 }
 
 func (u Updater) validateDir(dir string) error {
